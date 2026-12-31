@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "id": "h3c_comware",
+  "name": "华三 H3C Comware",
+  "os_family": "comware",
+  "cli_family": "h3c",
+  "default_baud": 9600,
+  "netmiko_type": "hp_comware_serial",
+  "commands": {
+    "disable_paging": "screen-length disable",
+    "show_version": "display version",
+    "show_running": "display current-configuration",
+    "show_vlan": "display vlan brief",
+    "show_interfaces": "display interface brief",
+    "enter_config": "system-view",
+    "exit_config": "return",
+    "save_config": "save force"
+  },
+  "activation_policy": {
+    "two_phase_commit": false,
+    "summary": "H3C Comware 通常即时生效，部分安全/ACL/QoS/聚合或视图配置需在退出视图或执行确认动作后才应用，结束后执行 save force 保存。",
+    "device_actions": [
+      {
+        "id": "comware_save_force",
+        "stage": "save",
+        "command": "save force",
+        "optional": false,
+        "require_confirm": true,
+        "when_prompt_regex": null,
+        "auto_responses": [
+          { "prompt_regex": "(?i)\\[y/n\\]:?\\s*$", "reply": "y" }
+        ],
+        "description": "保存当前运行配置至启动文件（强制无交互确认）"
+      }
+    ],
+    "view_rules": [
+      {
+        "id": "comware_interface_up",
+        "scope": "interface",
+        "match_commands": ["interface ", "ip address "],
+        "required_actions": ["undo shutdown"],
+        "trigger": "after_block",
+        "auto_prompt": true,
+        "note": "接口配置完成后检查是否需要 undo shutdown"
+      },
+      {
+        "id": "comware_policy_activate",
+        "scope": "security_or_qos",
+        "match_commands": ["security-policy", "qos policy", "packet-filter"],
+        "required_actions": ["activate", "apply", "quit"],
+        "trigger": "on_exit_view",
+        "auto_prompt": true,
+        "note": "部分策略/QoS 视图需应用绑定或退出视图后才生效"
+      }
+    ],
+    "unapplied_signals": {
+      "prompt_patterns": [
+        {
+          "pattern": "\\[\\*[^\\]]+\\]",
+          "severity": "warn",
+          "hint": "提示符出现变更未提交标记，请核查是否需要提交/确认"
+        }
+      ],
+      "output_patterns": [
+        {
+          "pattern": "(?i)(Error:|Warning:|not applied|take effect|confirm|uncommitted|disabled|shutdown)",
+          "severity": "warn",
+          "hint": "检测到告警或待确认/未生效提示"
+        },
+        {
+          "pattern": "(?i)(Unrecognized command|Wrong parameter|Incomplete command|Ambiguous command)",
+          "severity": "error",
+          "hint": "命令语法不被识别，建议结合 ? 只读探测确认"
+        }
+      ]
+    },
+    "post_apply_verify": {
+      "enabled": true,
+      "fetch_running_cmd": "display current-configuration",
+      "disable_paging_cmd": "screen-length disable",
+      "ignore_line_patterns": ["^#", "^\\s*$", "^return$"]
+    }
+  },
+  "notes": [
+    "Comware V7 支持 save force；旧版 V5 可能需要 save 后响应 y。",
+    "下发后建议比对 display current-configuration 与预期关键项。"
+  ]
+}

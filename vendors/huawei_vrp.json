@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "id": "huawei_vrp",
+  "name": "华为 Huawei VRP",
+  "os_family": "vrp",
+  "cli_family": "huawei",
+  "default_baud": 9600,
+  "netmiko_type": "huawei_vrp_serial",
+  "commands": {
+    "disable_paging": "screen-length 0 temporary",
+    "show_version": "display version",
+    "show_running": "display current-configuration",
+    "show_vlan": "display vlan",
+    "show_interfaces": "display interface brief",
+    "enter_config": "system-view",
+    "exit_config": "return",
+    "save_config": "save"
+  },
+  "activation_policy": {
+    "two_phase_commit": true,
+    "summary": "华为 VRP 部分机型（如 CloudEngine / VRPv8）采用两阶段提交，提示符出现 [*...] 或 [~...] 时须执行 commit 才生效；传统 VRPv5 立即生效但需 save 持久化。",
+    "device_actions": [
+      {
+        "id": "vrp_commit",
+        "stage": "commit",
+        "command": "commit",
+        "optional": true,
+        "require_confirm": true,
+        "when_prompt_regex": "\\[\\*[^\\]]+\\]|\\[~[^\\]]+\\]",
+        "auto_responses": [],
+        "description": "在两阶段提交模式下将候选配置提交至运行配置"
+      },
+      {
+        "id": "vrp_save",
+        "stage": "save",
+        "command": "save",
+        "optional": false,
+        "require_confirm": true,
+        "when_prompt_regex": null,
+        "auto_responses": [
+          { "prompt_regex": "(?i)are you sure to continue\\?\\[y/n\\]", "reply": "y" },
+          { "prompt_regex": "(?i)\\[y/n\\]:?\\s*$", "reply": "y" }
+        ],
+        "description": "将当前运行配置保存至启动配置文件"
+      }
+    ],
+    "view_rules": [
+      {
+        "id": "vrp_interface_up",
+        "scope": "interface",
+        "match_commands": ["interface ", "ip address "],
+        "required_actions": ["undo shutdown"],
+        "trigger": "after_block",
+        "auto_prompt": true,
+        "note": "接口配置完成后确认是否需要 undo shutdown 启用端口"
+      },
+      {
+        "id": "vrp_commit_on_exit",
+        "scope": "two_phase_view",
+        "match_commands": ["system-view", "vlan ", "acl ", "ip route-static "],
+        "required_actions": ["commit", "apply"],
+        "trigger": "on_exit_view",
+        "auto_prompt": true,
+        "note": "退出配置视图或下发完毕时，若提示符含未提交标记或存在策略未应用，提示人工确认补发"
+      }
+    ],
+    "unapplied_signals": {
+      "prompt_patterns": [
+        {
+          "pattern": "\\[\\*[^\\]]+\\]",
+          "severity": "warn",
+          "hint": "检测到两阶段配置修改未提交标记 [*...]，需人工确认执行提交命令"
+        },
+        {
+          "pattern": "\\[~[^\\]]+\\]",
+          "severity": "warn",
+          "hint": "检测到两阶段配置视图 [~...]，请留意是否需要 commit 生效"
+        }
+      ],
+      "output_patterns": [
+        {
+          "pattern": "(?i)(Error:|Warning:|uncommitted|not applied|take effect|please confirm|disabled|shutdown)",
+          "severity": "warn",
+          "hint": "回显包含告警/未生效/待确认关键词，请复核对应原始输出"
+        },
+        {
+          "pattern": "(?i)(Unrecognized command|Wrong parameter|Too many parameters|Incomplete command)",
+          "severity": "error",
+          "hint": "命令未被设备接受，请用 ? 或 help 只读核对当前机型语法"
+        }
+      ]
+    },
+    "post_apply_verify": {
+      "enabled": true,
+      "fetch_running_cmd": "display current-configuration",
+      "disable_paging_cmd": "screen-length 0 temporary",
+      "ignore_line_patterns": ["^!", "^#", "^\\s*$", "^return$"]
+    }
+  },
+  "notes": [
+    "VRP 区分传统即时生效（S 系列 VRPv5）与两阶段提交（CloudEngine / 部分 VRPv8），请以提示符与实际回显为准。",
+    "Trunk 放行新 VLAN 时务必使用 port trunk allow-pass vlan，切勿误覆写原管理 VLAN。"
+  ]
+}

@@ -1,0 +1,23 @@
+# Build outputs
+/target/
+src-tauri/target/
+src-tauri/gen/
+
+# Temporary / backup / runtime outputs
+_tmp/
+_backup/
+output/
+logs/
+*.log
+*.bak
+*.bak-*
+
+# OS junk
+Thumbs.db
+.DS_Store
+
+# Secrets / local AI credentials (never commit)
+.env
+*.secret
+secrets/
+config.local.json

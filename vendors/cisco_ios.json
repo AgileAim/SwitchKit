@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "id": "cisco_ios",
+  "name": "思科 Cisco IOS/IOS-XE",
+  "os_family": "ios",
+  "cli_family": "cisco",
+  "default_baud": 9600,
+  "netmiko_type": "cisco_ios_serial",
+  "commands": {
+    "disable_paging": "terminal length 0",
+    "show_version": "show version",
+    "show_running": "show running-config",
+    "show_vlan": "show vlan brief",
+    "show_interfaces": "show ip interface brief",
+    "enter_config": "configure terminal",
+    "exit_config": "end",
+    "save_config": "write memory"
+  },
+  "activation_policy": {
+    "two_phase_commit": false,
+    "summary": "Cisco IOS/IOS-XE 多数命令即时生效，但部分 VLAN 数据库/子视图在 exit 退出后才落盘至 running-config；接口默认可能 shutdown，结束需 write memory。",
+    "device_actions": [
+      {
+        "id": "ios_save",
+        "stage": "save",
+        "command": "write memory",
+        "optional": false,
+        "require_confirm": true,
+        "when_prompt_regex": null,
+        "auto_responses": [
+          { "prompt_regex": "(?i)Destination filename \\[startup-config\\]\\?", "reply": "" }
+        ],
+        "description": "将 running-config 写入 startup-config"
+      }
+    ],
+    "view_rules": [
+      {
+        "id": "ios_interface_up",
+        "scope": "interface",
+        "match_commands": ["interface ", "ip address "],
+        "required_actions": ["no shutdown"],
+        "trigger": "after_block",
+        "auto_prompt": true,
+        "note": "三层口或新启接口完成后通常需执行 no shutdown"
+      },
+      {
+        "id": "ios_vlan_exit_apply",
+        "scope": "vlan",
+        "match_commands": ["vlan "],
+        "required_actions": ["exit"],
+        "trigger": "on_exit_view",
+        "auto_prompt": true,
+        "note": "Cisco 部分版本 VLAN 创建/改名在退出 config-vlan 视图后才提交生效"
+      }
+    ],
+    "unapplied_signals": {
+      "prompt_patterns": [
+        {
+          "pattern": "\\(config[^)]*\\)#$",
+          "severity": "info",
+          "hint": "当前仍处于配置子视图，注意完成时退出至特权模式并核验"
+        }
+      ],
+      "output_patterns": [
+        {
+          "pattern": "(?i)(% Invalid input|% Incomplete command|% Ambiguous command|err-disabled|not applied|take effect|confirm|Warning:|Error:)",
+          "severity": "warn",
+          "hint": "回显出现 IOS 报错、err-disabled 或待确认/未生效提示"
+        },
+        {
+          "pattern": "(?i)(administratively down|shutdown)",
+          "severity": "warn",
+          "hint": "检测到接口处于管理关闭状态，请确认是否漏执行 no shutdown"
+        }
+      ]
+    },
+    "post_apply_verify": {
+      "enabled": true,
+      "fetch_running_cmd": "show running-config",
+      "disable_paging_cmd": "terminal length 0",
+      "ignore_line_patterns": ["^!", "^\\s*$", "^end$", "^Building configuration", "^Current configuration"]
+    }
+  },
+  "notes": [
+    "Trunk 增补 VLAN 务必使用 switchport trunk allowed vlan add <vlan-id>，禁止直接覆盖。",
+    "下发后自动比对 show running-config，确保 VLAN 与接口状态均符合预期。"
+  ]
+}

@@ -1,0 +1,37 @@
+[package]
+name = "switchkit"
+version = "0.1.0"
+description = "SwitchKit v2 — Portable multi-vendor switch debugging workbench (Desktop + Web dual mode)"
+authors = ["SwitchKit Contributors"]
+edition = "2021"
+default-run = "switchkit"
+
+[lib]
+name = "switchkit_lib"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "switchkit"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+axum = "0.8"
+mime_guess = "2"
+open = "5"
+rust-embed = "8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }

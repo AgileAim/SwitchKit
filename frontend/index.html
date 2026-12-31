@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SwitchKit v2 — 现场交换机调试便携工作台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">S2</div>
+      <div>
+        <div class="brand-title">SwitchKit v2 <span class="badge" id="modeBadge">检测中</span></div>
+        <div class="brand-sub" id="serverMeta">正在连接本地便携服务...</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-primary" id="openBrowserBtn" title="在系统默认浏览器中打开当前工作台">在浏览器打开</button>
+      <button class="btn" id="refreshBtn">刷新</button>
+      <button class="btn" id="themeBtn">深色主题</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="summary-grid">
+      <div class="stat-card">
+        <div class="stat-label">便携数据目录</div>
+        <div class="stat-value mono" id="dataDirVal">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">已加载方案槽位</div>
+        <div class="stat-value" id="plansCountVal">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">外置品牌规则包</div>
+        <div class="stat-value" id="vendorsCountVal">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">服务版本与状态</div>
+        <div class="stat-value" id="healthStatusVal">-</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>项目方案槽位（plans/*.json，兼容 v1）</h2>
+        <div class="panel-actions">
+          <input type="text" id="newPlanName" placeholder="新方案名，例如 site_a.json" class="input" />
+          <button class="btn" id="createPlanBtn">新建空白方案</button>
+          <label class="btn file-btn">
+            导入 .json
+            <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
+          </label>
+        </div>
+      </div>
+      <div class="slots-grid" id="slotsGrid"></div>
+
+      <div class="plan-detail" id="planDetail">
+        <div class="detail-head">
+          <div>
+            <strong id="activePlanTitle">未选择方案</strong>
+            <span class="muted" id="activePlanMeta"></span>
+          </div>
+          <div class="panel-actions">
+            <button class="btn btn-primary" id="savePlanBtn" disabled>保存修改</button>
+            <button class="btn btn-danger" id="deletePlanBtn" disabled>删除方案</button>
+          </div>
+        </div>
+        <div class="detail-split">
+          <div class="summary-pane" id="planPreview">
+            <div class="muted">点击上方方案槽位卡片查看设备与 VLAN 摘要。</div>
+          </div>
+          <div class="editor-pane">
+            <textarea id="planEditor" spellcheck="false" placeholder="此处显示当前方案 JSON 原文..."></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="status-bar" id="planStatus"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>外置品牌方言与通用生效策略（vendors/*.json）</h2>
+        <span class="muted">支持两阶段提示符、告警关键词、子视图触发规则与改后核验策略</span>
+      </div>
+      <div class="vendors-list" id="vendorsList"></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+{
+  "project": "示例项目-弱电监控与办公网",
+  "site": "A栋弱电间",
+  "updated": "2027-01-01",
+  "management_vlan": 99,
+  "vlans": [
+    { "id": 10, "name": "OFFICE", "subnet": "192.168.10.0/24", "gateway": "192.168.10.1", "note": "办公终端" },
+    { "id": 20, "name": "CCTV", "subnet": "192.168.20.0/24", "gateway": "192.168.20.1", "note": "视频监控与NVR" },
+    { "id": 30, "name": "IOT", "subnet": "192.168.30.0/24", "gateway": "192.168.30.1", "note": "门禁/传感器/物联网" },
+    { "id": 99, "name": "MGMT", "subnet": "192.168.99.0/24", "gateway": "192.168.99.1", "note": "设备管理网段" }
+  ],
+  "monitoring": {
+    "syslog_server": "192.168.99.10",
+    "ntp_server": "192.168.99.10",
+    "snmp_ro_note": "现场按规范单独录入，严禁明文入库"
+  },
+  "devices": [
+    {
+      "id": "core-sw1",
+      "hostname": "CORE-SW1",
+      "role": "core",
+      "vendor": "huawei_vrp",
+      "model": "S5735-L24T4X-A",
+      "mgmt_ip": "192.168.99.1",
+      "mgmt_mask": "255.255.255.0",
+      "baud": 9600,
+      "svi_gateways": [
+        { "vlan": 10, "ip": "192.168.10.1", "mask": "255.255.255.0" },
+        { "vlan": 20, "ip": "192.168.20.1", "mask": "255.255.255.0" },
+        { "vlan": 30, "ip": "192.168.30.1", "mask": "255.255.255.0" },
+        { "vlan": 99, "ip": "192.168.99.1", "mask": "255.255.255.0" }
+      ],
+      "trunks": [
+        { "port": "GigabitEthernet0/0/22", "allow_vlans": [10, 20, 30, 99], "desc": "to acc-h3c-1" },
+        { "port": "GigabitEthernet0/0/23", "allow_vlans": [10, 20, 30, 99], "desc": "to acc-cisco-1" }
+      ],
+      "access": []
+    },
+    {
+      "id": "acc-h3c-1",
+      "hostname": "ACC-H3C-1",
+      "role": "access",
+      "vendor": "h3c_comware",
+      "model": "S5130S-28P-EI",
+      "mgmt_ip": "192.168.99.11",
+      "mgmt_mask": "255.255.255.0",
+      "default_gw": "192.168.99.1",
+      "baud": 9600,
+      "trunks": [
+        { "port": "GigabitEthernet1/0/24", "allow_vlans": [10, 20, 30, 99], "desc": "uplink to core-sw1" }
+      ],
+      "access": [
+        { "ports": "GigabitEthernet1/0/1-12", "vlan": 10, "desc": "office pc" },
+        { "ports": "GigabitEthernet1/0/13-20", "vlan": 30, "desc": "iot devices" }
+      ]
+    },
+    {
+      "id": "acc-cisco-1",
+      "hostname": "ACC-CISCO-1",
+      "role": "access",
+      "vendor": "cisco_ios",
+      "model": "Catalyst 2960X-24TS-L",
+      "mgmt_ip": "192.168.99.12",
+      "mgmt_mask": "255.255.255.0",
+      "default_gw": "192.168.99.1",
+      "baud": 9600,
+      "trunks": [
+        { "port": "GigabitEthernet1/0/24", "allow_vlans": [10, 20, 30, 99], "desc": "uplink to core-sw1" }
+      ],
+      "access": [
+        { "ports": "GigabitEthernet1/0/1-16", "vlan": 20, "desc": "ip cameras" }
+      ]
+    }
+  ],
+  "links": [
+    { "from": "core-sw1", "from_port": "GigabitEthernet0/0/22", "to": "acc-h3c-1", "to_port": "GigabitEthernet1/0/24", "type": "trunk", "vlans": [10, 20, 30, 99], "label": "CORE-22 <-> H3C-1-24" },
+    { "from": "core-sw1", "from_port": "GigabitEthernet0/0/23", "to": "acc-cisco-1", "to_port": "GigabitEthernet1/0/24", "type": "trunk", "vlans": [10, 20, 30, 99], "label": "CORE-23 <-> CISCO-1-24" }
+  ]
+}
