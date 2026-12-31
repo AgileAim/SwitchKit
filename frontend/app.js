@@ -33,7 +33,9 @@ async function loadHealth() {
   const h = await api("/api/health");
   const modeLabel = h.mode === "desktop" ? "桌面模式" : "网页模式";
   document.getElementById("modeBadge").textContent = modeLabel;
-  document.getElementById("serverMeta").textContent = `本地服务：${h.url}`;
+  const metaEl = document.getElementById("serverMeta");
+  metaEl.textContent = h.compat_notice ? h.compat_notice : `本地服务：${h.url}`;
+  metaEl.title = `本地服务：${h.url}`;
   document.getElementById("dataDirVal").textContent = h.data_dir || "-";
   document.getElementById("plansCountVal").textContent = String(h.plans_count ?? 0);
   document.getElementById("vendorsCountVal").textContent = String(h.vendors_count ?? 0);

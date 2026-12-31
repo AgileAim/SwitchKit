@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "id": "tplink_jetstream",
+  "name": "TP-Link JetStream",
+  "os_family": "jetstream",
+  "cli_family": "cisco",
+  "default_baud": 38400,
+  "netmiko_type": "tplink_jetstream_serial",
+  "commands": {
+    "disable_paging": "terminal length 0",
+    "show_version": "show version",
+    "show_running": "show running-config",
+    "show_vlan": "show vlan",
+    "show_interfaces": "show interface status",
+    "enter_config": "configure",
+    "exit_config": "end",
+    "save_config": "copy running-config startup-config"
+  },
+  "paging": {
+    "disable_cmd": "terminal length 0",
+    "more_patterns": ["--More--", "Press any key to continue"],
+    "continue_key": " "
+  },
+  "discover_probes": [
+    "show version",
+    "show interface status",
+    "show vlan",
+    "show ip route",
+    "show mac address-table",
+    "show lldp neighbors"
+  ],
+  "healthcheck": {
+    "ports": ["show interface status", "show interface brief"],
+    "poe": ["show power inline"],
+    "mac_arp": ["show mac address-table", "show arp"],
+    "stp": ["show spanning-tree"]
+  },
+  "activation_policy": {
+    "two_phase_commit": false,
+    "summary": "TP-Link JetStream 默认串口波特率多为 38400，CLI 为类 Cisco 风格；多数命令即时生效，需进入配置视图（configure）下发并执行 copy running-config startup-config 保存。",
+    "device_actions": [
+      {
+        "id": "tplink_save",
+        "stage": "save",
+        "command": "copy running-config startup-config",
+        "optional": false,
+        "require_confirm": true,
+        "when_prompt_regex": null,
+        "auto_responses": [
+          { "prompt_regex": "(?i)(confirm|continue|are you sure)[^\\n]*\\[?y/n\\]?:?\\s*$", "reply": "y" }
+        ],
+        "description": "将运行配置复制到启动配置以持久化"
+      }
+    ],
+    "view_rules": [
+      {
+        "id": "tplink_interface_up",
+        "scope": "interface",
+        "match_commands": ["interface ", "ip address ", "switchport "],
+        "required_actions": ["no shutdown"],
+        "trigger": "after_block",
+        "auto_prompt": true,
+        "note": "接口配置完成后确认是否需要 no shutdown 启用端口"
+      },
+      {
+        "id": "tplink_vlan_exit",
+        "scope": "vlan",
+        "match_commands": ["vlan "],
+        "required_actions": ["exit"],
+        "trigger": "on_exit_view",
+        "auto_prompt": true,
+        "note": "VLAN 配置建议退出视图后核验运行配置"
+      }
+    ],
+    "unapplied_signals": {
+      "prompt_patterns": [
+        {
+          "pattern": "\\(config[^)]*\\)#$",
+          "severity": "info",
+          "hint": "当前仍处于配置子视图，注意完成时退出至特权模式并核验"
+        }
+      ],
+      "output_patterns": [
+        {
+          "pattern": "(?i)(% Invalid input|% Incomplete command|% Ambiguous command|not applied|take effect|confirm|Warning:|Error:)",
+          "severity": "warn",
+          "hint": "回显出现 JetStream 报错或待确认/未生效提示"
+        },
+        {
+          "pattern": "(?i)(administratively down|shutdown)",
+          "severity": "warn",
+          "hint": "检测到接口处于管理关闭状态，请确认是否漏执行 no shutdown"
+        }
+      ]
+    },
+    "post_apply_verify": {
+      "enabled": true,
+      "fetch_running_cmd": "show running-config",
+      "disable_paging_cmd": "terminal length 0",
+      "ignore_line_patterns": ["^!", "^\\s*$", "^end$", "^Building configuration", "^Current configuration"]
+    }
+  },
+  "notes": [
+    "TP-Link JetStream 默认波特率常见为 38400，若探测无响应请尝试 9600 / 115200。",
+    "保存命令为 copy running-config startup-config，部分型号会询问确认。"
+  ]
+}

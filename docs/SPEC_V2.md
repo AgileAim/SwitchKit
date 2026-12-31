@@ -1,6 +1,6 @@
 # SwitchKit v2 正式架构规格文档（SPEC_V2）
 
-- **版本**：v2.0.0-draft（阶段 1 基线）
+- **版本**：v2.1.0（阶段 1 与阶段 2 已完成基线）
 - **日期**：2027-01-01
 - **定位**：便携、离线优先、开源友好、多品牌通用的现场交换机调试工作台（桌面壳 + 网页双模式）
 - **v1 保护原则**：本仓库 `E:\Gemini\SwitchKit-Rust\` 独立演进，严禁修改 v1 `E:\Gemini\现场交换机调试Agent\`、冷备母盘与 U 盘既有文件；规划数据与 v1 100% 互通。
@@ -20,6 +20,11 @@
 3. **纯网页模式（`--web`）**：传入 `--web` 时跳过桌面窗口创建，直接启动 HTTP 服务并在系统默认浏览器打开（测试场景可叠加 `--no-open` 抑制弹窗）。
 4. **无 WebView2 自动退化**：Windows 启动时仅做只读检测（查询注册表 `EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}` 与 `EdgeWebView\Application` 目录，绝不写入注册表）。若目标现场老旧机器未安装 WebView2 Runtime，或 Tauri 窗口初始化失败，程序自动降级为纯浏览器模式并打开默认浏览器，确保基础功能在任何 Win7/10/11 环境下均能交付使用。
 
+### 1.3 传输层与只读探测（阶段 2 已落地）
+- **统一传输层 `transport/`**：`SwitchTransport` 异步接口统一封装串口、SSH 与模拟设备；串口基于 `serialport`，默认按 `[9600, 115200, 38400, 57600]` 依次探测，识别 `--More--` / `---- More ----` / `-- More --` / `Press any key to continue` 并自动发送继续键翻页（单条命令最多 64 页）；SSH 基于 `russh` 的 `ring` 纯 Rust 加密后端（关闭默认 `aws-lc-rs`，无需 `nasm` 与外部 OpenSSL DLL），登录后申请 `vt100` PTY（200x48）并支持同样的自动翻页与提示符识别；`MockTransport` 内置 `huawei_two_phase`、`cisco_missing_activation`、`unknown_cold_switch` 三种模拟设备供离线验证。
+- **只读探测 `discover.rs`**：冷门机探测所有命令（内置 + 额外）发送前必须通过 `assert_readonly_cmd` 白名单 + 黑名单双闸（拦截写操作、配置视图、破坏性命令与 `;`/`&&`/`||`/反引号/换行注入）；`sanitize_output` 默认脱敏密码/密钥/团体字行、IPv4、序列号与 MAC 地址后再输出。
+- **阶段 2 API**：`GET /api/ports`（枚举串口）、`POST /api/probe`（串口/SSH/Mock 提示符探测）、`POST /api/discover`（只读冷门机探测，危险额外命令返回 HTTP 400 与拦截说明）、`POST /api/apply`（三道防线下发与核验，支持 `dry_run` 与 `auto_activate`）。
+
 ---
 
 ## 二、外置品牌方言插件 `vendors/*.json`
@@ -35,10 +40,10 @@
 | `cisco_ios` | 思科 Cisco IOS / IOS-XE | `9600` | `cisco` | `cisco_ios_serial` |
 | `tplink_jetstream` | TP-Link JetStream | `38400` | `cisco` | `tplink_jetstream_serial` |
 | `zte_ros` | 中兴 ZTE-ROS（ZXR10） | `9600` | `cisco` | `zte_zxros_serial` |
-| `maipu_os` | 迈普 Maipu OS | `9600` | `generic` | `maipu_serial` |
-| `generic_cli` | 通用 / 冷门品牌（支持指定 `cli_family`） | `9600` | `huawei` / `cisco` | `generic_serial` |
+| `maipu_os` | 迈普 Maipu OS | `9600` | `cisco` | `maipu_serial` |
+| `generic_cli` | 通用 / 冷门品牌（支持指定 `cli_family`） | `9600` | `generic` | `generic_serial` |
 
-> 阶段 1 先内置 `huawei_vrp.json`、`h3c_comware.json`、`cisco_ios.json` 三个完整示例 JSON，后续阶段补齐其余 5 个品牌文件。
+> 阶段 2 已补齐全部 8 个品牌方言 JSON（`huawei_vrp` / `h3c_comware` / `cisco_ios` / `ruijie_os` / `tplink_jetstream` / `zte_ros` / `maipu_os` / `generic_cli`），每个文件均包含完整的 `commands`、`paging`、`discover_probes`、`healthcheck` 与 `activation_policy`；单元测试会校验所有探测与体检命令均通过只读护栏。
 
 ### 2.2 通用 `activation_policy`（生效 / 提交 / 激活策略）
 严禁在引擎代码中写死某一厂商的单一命令词（如仅硬编码 `commit` 或 `write`）。每个品牌 JSON 必须声明通用的 `activation_policy` 对象，包含四类结构：
@@ -56,9 +61,18 @@
 4. **改后核验策略（`post_apply_verify`）**：
    - 声明抓运行配置的只读命令 `fetch_running_cmd`、关闭分页命令 `disable_paging_cmd`、配置对比忽略行模式 `ignore_line_patterns` 以及支持按功能块局部复核的模板。
 
+### 2.3 分页、只读探测与健康体检扩展字段（阶段 2 新增）
+每个 `vendors/*.json` 在原有字段基础上新增三个可缺省（`serde(default)`）扩展对象，便于社区增量补充而不破坏旧插件：
+
+- **`paging`**：`disable_cmd`（关闭分页命令）、`more_patterns`（分页提示符特征数组）、`continue_key`（翻页继续键，默认空格 `" "`）。
+- **`healthcheck`**：按 `ports`、`poe`、`mac_arp`、`stp` 四类分组的只读体检命令数组，供阶段 3 健康体检直接引用。
+- **`discover_probes`**：冷门机识别阶段的额外只读探测命令数组，全部强制通过只读护栏校验。
+
 ---
 
 ## 三、配置「未生效」通用防漏三道保险（核心设计）
+
+> 阶段 2 已将该引擎落地于 `src-tauri/src/apply.rs`（`run_apply`）：第一道输出结构化 `StepLog.signals`；第二道输出 `ActivationSuggestion`（`auto_activate=true` 时仅按 `device_actions` 中通用阶段 `commit`/`activate` 自动补发并标记 `auto_executed`，`dry_run=true` 时只做只读预审、不发送任何写命令）；第三道输出 `VerifyReport { all_effective, effective_items, missing_items, warnings, prompt_uncommitted }`，基于 `before.cfg` / `after.cfg` 做空白归一化比对及接口 `shutdown` 状态反义核验。
 
 为彻底杜绝现场下发后“命令敲进去了、但实际没生效/忘提交/忘开端口/忘退出视图触发”的常见事故，SwitchKit v2 在执行引擎层面建立三道不绑定特定命令词的通用防漏防线：
 
@@ -115,7 +129,31 @@
 
 ## 六、分阶段实施路线图
 
-- **阶段 1（当前已完成）**：本机 Rust + MSVC 编译环境搭建；独立仓库与 `SPEC_V2.md` 落盘；Tauri v2 桌面壳 + Axum/Tokio/`rust-embed` 双模式骨架；`--web` 与无 WebView2 自动退化；`plans/` 兼容读写 API、`vendors/*.json` 通用 `activation_policy` 加载 API（含 3 个示例 JSON）；轻量双主题前端（含顶栏「在浏览器打开」按钮）；单元测试与冒烟验证。
-- **阶段 2**：补齐其余 5 个品牌方言 JSON（`ruijie_os` / `tplink_jetstream` / `zte_ros` / `maipu_os` / `generic_cli`）；接入 Rust 串口（`serialport`）与 SSH 传输层；落地配置渲染与「未生效」三道保险引擎（含模拟设备单测）。
+- **阶段 1（已完成）**：本机 Rust + MSVC 编译环境搭建；独立仓库与 `SPEC_V2.md` 落盘；Tauri v2 桌面壳 + Axum/Tokio/`rust-embed` 双模式骨架；`--web` 与无 WebView2 自动退化；`plans/` 兼容读写 API、`vendors/*.json` 通用 `activation_policy` 加载 API（含 3 个示例 JSON）；轻量双主题前端（含顶栏「在浏览器打开」按钮）；单元测试与冒烟验证。
+- **阶段 2（当前已完成，2027-01-01）**：补齐全部 8 个品牌方言 JSON（新增 `ruijie_os` / `tplink_jetstream` / `zte_ros` / `maipu_os` / `generic_cli`，并扩展 `paging` / `healthcheck` / `discover_probes` 字段）；落地 `transport/` 串口（`serialport`）、SSH（`russh` ring）与 `MockTransport` 三种传输层；落地 `discover.rs` 只读护栏、输出脱敏与冷门机探测；落地 `apply.rs` 配置「未生效」三道保险引擎；`server.rs` 挂载 `GET /api/ports`、`POST /api/probe`、`POST /api/discover`、`POST /api/apply`，`/api/health` 增加 `webview2_available` / `webview2_version` / `compat_mode` / `compat_notice`，前端顶栏展示兼容模式提示；`cargo test` 全部通过。
 - **阶段 3**：落地下发前防失联红线预审、改前/改后高亮 Diff、只读健康体检与竣工交付包导出。
 - **阶段 4**：接入 BYOK AI 副驾（只读排障闭环、未生效根因诊断与跨品牌配置翻译）及完整 CI/Release 便携打包。
+
+---
+
+## 七、产品化分发与开源社区规范
+
+### 7.1 双格式分发
+- **便携免安装版**：单文件 `SwitchKit.exe`（前端静态资源经 `rust-embed` 内嵌），与 `vendors/`、`plans/` 同目录拷贝即用，适合 U 盘随身携带与离线现场；配置与数据全部落在程序同级目录，零注册表写入、零 `%APPDATA%` 留痕。
+- **桌面安装版**：Tauri v2 打包生成的 NSIS 安装包 `SwitchKit-Setup.exe`，面向固定办公机与个人 PC，提供开始菜单快捷方式与卸载入口；业务数据目录仍可在首次启动时选择便携位置。
+- 两种分发格式共用同一套 Rust 后端、内嵌前端与 `vendors/*.json` 外置方言，不维护分叉代码。
+
+### 7.2 缺 WebView2 优雅退化
+- 启动时仅以只读方式检测 WebView2 Runtime（注册表 + `EdgeWebView\Application` 目录），检测结果通过 `GET /api/health` 暴露：`webview2_available`、`webview2_version`、`compat_mode`（当 `mode == "web"` 且未检测到 WebView2 时为 `true`）、`compat_notice`（退化时的友好中文提示）。
+- 未安装 WebView2、WebView2 检测失败或 Tauri 窗口创建失败时，自动退化为纯浏览器模式（与 `--web` 行为一致），不弹出阻断性错误框；前端顶栏副标题直接展示 `compat_notice`，提示当前处于兼容模式且全部功能可正常使用。
+- 兼容模式下仍完整提供全部 HTTP API 与内嵌前端，用户可通过系统默认浏览器完成配置、下发与核验。
+
+### 7.3 社区反馈与更新机制（规划接口，随阶段 4 落地）
+- **更新检查**：`GET /api/update/check` 提供只读版本检查接口，对比当前二进制版本与发布渠道最新版本，返回版本号、下载地址与更新说明；离线或请求失败时静默返回本地版本，不阻塞主流程。
+- **反馈导出**：`POST /api/feedback/export` 生成脱敏故障反馈包（运行日志、环境信息、最近任务摘要、`verify_report` 与必要的只读回显），导出前强制经过 `sanitize_output` 抹除密码/密钥/团体字、IPv4、序列号与 MAC，避免现场敏感信息外泄。
+- **只读排查上下文**：反馈与 AI 诊断上下文统一附带设备对 `?` / `help` 的只读回显、自动翻页与关闭分页记录、`before.cfg` / `after.cfg` 对比以及 `verify_report` 未生效明细，帮助社区维护者复现与定位问题。
+- 更新与反馈均为本地按需触发，不自动静默上传任何数据，符合离线优先与隐私最小化原则。
+
+### 7.4 开源许可与第三方声明
+- 项目采用 MIT License，根目录 `LICENSE` 声明 `Copyright (c) 2027 AgileAim`。
+- 阶段 4 打包发布流程自动生成 `THIRD_PARTY_LICENSES.txt`，汇总 Rust 依赖与内嵌前端资源的许可证文本，随便携版与 NSIS 安装包一并分发。

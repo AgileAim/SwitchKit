@@ -99,6 +99,38 @@ pub struct ActivationPolicy {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PagingConfig {
+    #[serde(default)]
+    pub disable_cmd: String,
+    #[serde(default)]
+    pub more_patterns: Vec<String>,
+    #[serde(default = "default_continue_key")]
+    pub continue_key: String,
+}
+
+impl Default for PagingConfig {
+    fn default() -> Self {
+        Self {
+            disable_cmd: String::new(),
+            more_patterns: Vec::new(),
+            continue_key: default_continue_key(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct HealthcheckCommands {
+    #[serde(default)]
+    pub ports: Vec<String>,
+    #[serde(default)]
+    pub poe: Vec<String>,
+    #[serde(default)]
+    pub mac_arp: Vec<String>,
+    #[serde(default)]
+    pub stp: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VendorPack {
     pub schema_version: u32,
     pub id: String,
@@ -109,6 +141,12 @@ pub struct VendorPack {
     #[serde(default)]
     pub netmiko_type: String,
     pub commands: VendorCommands,
+    #[serde(default)]
+    pub paging: PagingConfig,
+    #[serde(default)]
+    pub healthcheck: HealthcheckCommands,
+    #[serde(default)]
+    pub discover_probes: Vec<String>,
     pub activation_policy: ActivationPolicy,
     #[serde(default)]
     pub notes: Vec<String>,
@@ -124,6 +162,10 @@ pub struct VendorLoadResult {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_continue_key() -> String {
+    " ".to_string()
 }
 
 /// 从 `vendors_dir/*.json` 加载并校验全部品牌方言包（含通用 `activation_policy`）。
@@ -228,7 +270,7 @@ mod tests {
         let dir = repo_vendors_dir();
         let res = load_vendors(&dir);
         assert!(res.errors.is_empty(), "unexpected errors: {:?}", res.errors);
-        assert!(res.vendors.len() >= 2, "expected at least 2 vendors");
+        assert_eq!(res.vendors.len(), 8, "expected 8 bundled vendor packs");
 
         let huawei = res
             .vendors
@@ -241,6 +283,8 @@ mod tests {
         assert!(!huawei.activation_policy.unapplied_signals.prompt_patterns.is_empty());
         assert!(!huawei.activation_policy.unapplied_signals.output_patterns.is_empty());
         assert!(huawei.activation_policy.post_apply_verify.enabled);
+        assert_eq!(huawei.paging.disable_cmd, "screen-length 0 temporary");
+        assert_eq!(huawei.paging.continue_key, " ");
 
         let cisco = res
             .vendors
@@ -249,6 +293,56 @@ mod tests {
             .expect("cisco_ios should exist");
         assert!(!cisco.activation_policy.two_phase_commit);
         assert_eq!(cisco.commands.save_config, "write memory");
+    }
+
+    #[test]
+    fn all_eight_vendors_probe_and_healthcheck_commands_are_readonly() {
+        let dir = repo_vendors_dir();
+        let res = load_vendors(&dir);
+        assert!(res.errors.is_empty(), "unexpected errors: {:?}", res.errors);
+        let ids: Vec<&str> = res.vendors.iter().map(|v| v.id.as_str()).collect();
+        for expected in [
+            "huawei_vrp",
+            "h3c_comware",
+            "cisco_ios",
+            "ruijie_os",
+            "tplink_jetstream",
+            "zte_ros",
+            "maipu_os",
+            "generic_cli",
+        ] {
+            assert!(ids.contains(&expected), "missing vendor pack: {expected}");
+        }
+
+        for v in &res.vendors {
+            assert!(!v.paging.disable_cmd.trim().is_empty(), "{} paging.disable_cmd empty", v.id);
+            assert!(!v.paging.more_patterns.is_empty(), "{} paging.more_patterns empty", v.id);
+            assert!(!v.paging.continue_key.is_empty(), "{} paging.continue_key empty", v.id);
+            assert!(!v.discover_probes.is_empty(), "{} discover_probes empty", v.id);
+            assert!(!v.healthcheck.ports.is_empty(), "{} healthcheck.ports empty", v.id);
+            assert!(!v.healthcheck.poe.is_empty(), "{} healthcheck.poe empty", v.id);
+            assert!(!v.healthcheck.mac_arp.is_empty(), "{} healthcheck.mac_arp empty", v.id);
+            assert!(!v.healthcheck.stp.is_empty(), "{} healthcheck.stp empty", v.id);
+            assert!(!v.activation_policy.view_rules.is_empty(), "{} view_rules empty", v.id);
+            assert!(!v.activation_policy.device_actions.is_empty(), "{} device_actions empty", v.id);
+            assert!(
+                !v.activation_policy.unapplied_signals.output_patterns.is_empty(),
+                "{} output_patterns empty",
+                v.id
+            );
+
+            let all_cmds = v
+                .discover_probes
+                .iter()
+                .chain(v.healthcheck.ports.iter())
+                .chain(v.healthcheck.poe.iter())
+                .chain(v.healthcheck.mac_arp.iter())
+                .chain(v.healthcheck.stp.iter());
+            for cmd in all_cmds {
+                crate::discover::assert_readonly_cmd(cmd)
+                    .unwrap_or_else(|e| panic!("vendor {} 非只读命令 '{}': {}", v.id, cmd, e));
+            }
+        }
     }
 
     #[test]

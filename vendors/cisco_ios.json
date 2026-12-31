@@ -16,6 +16,27 @@
     "exit_config": "end",
     "save_config": "write memory"
   },
+  "paging": {
+    "disable_cmd": "terminal length 0",
+    "more_patterns": ["--More--", "-- More --"],
+    "continue_key": " "
+  },
+  "discover_probes": [
+    "show version",
+    "show inventory",
+    "show ip interface brief",
+    "show interface status",
+    "show vlan brief",
+    "show ip route",
+    "show mac address-table",
+    "show lldp neighbors"
+  ],
+  "healthcheck": {
+    "ports": ["show ip interface brief", "show interfaces status", "show interfaces description"],
+    "poe": ["show power inline"],
+    "mac_arp": ["show mac address-table", "show arp"],
+    "stp": ["show spanning-tree", "show spanning-tree summary"]
+  },
   "activation_policy": {
     "two_phase_commit": false,
     "summary": "Cisco IOS/IOS-XE 多数命令即时生效，但部分 VLAN 数据库/子视图在 exit 退出后才落盘至 running-config；接口默认可能 shutdown，结束需 write memory。",

@@ -16,6 +16,26 @@
     "exit_config": "return",
     "save_config": "save"
   },
+  "paging": {
+    "disable_cmd": "screen-length 0 temporary",
+    "more_patterns": ["---- More ----", "--More--", "-- More --"],
+    "continue_key": " "
+  },
+  "discover_probes": [
+    "display version",
+    "display device",
+    "display interface brief",
+    "display vlan",
+    "display ip routing-table",
+    "display mac-address",
+    "display lldp neighbor brief"
+  ],
+  "healthcheck": {
+    "ports": ["display interface brief", "display interface description"],
+    "poe": ["display poe power-state", "display poe device"],
+    "mac_arp": ["display mac-address", "display arp"],
+    "stp": ["display stp brief", "display stp region-configuration"]
+  },
   "activation_policy": {
     "two_phase_commit": true,
     "summary": "华为 VRP 部分机型（如 CloudEngine / VRPv8）采用两阶段提交，提示符出现 [*...] 或 [~...] 时须执行 commit 才生效；传统 VRPv5 立即生效但需 save 持久化。",

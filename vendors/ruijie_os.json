@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "id": "ruijie_os",
+  "name": "锐捷 Ruijie RGOS",
+  "os_family": "rgos",
+  "cli_family": "cisco",
+  "default_baud": 9600,
+  "netmiko_type": "ruijie_os_serial",
+  "commands": {
+    "disable_paging": "terminal length 0",
+    "show_version": "show version",
+    "show_running": "show running-config",
+    "show_vlan": "show vlan brief",
+    "show_interfaces": "show ip interface brief",
+    "enter_config": "configure terminal",
+    "exit_config": "end",
+    "save_config": "write"
+  },
+  "paging": {
+    "disable_cmd": "terminal length 0",
+    "more_patterns": ["--More--", "-- More --", "---- More ----"],
+    "continue_key": " "
+  },
+  "discover_probes": [
+    "show version",
+    "show ip interface brief",
+    "show interfaces status",
+    "show vlan brief",
+    "show ip route",
+    "show mac-address-table",
+    "show lldp neighbors"
+  ],
+  "healthcheck": {
+    "ports": ["show ip interface brief", "show interfaces status"],
+    "poe": ["show poe status", "show poe interface"],
+    "mac_arp": ["show mac-address-table", "show arp"],
+    "stp": ["show spanning-tree", "show spanning-tree summary"]
+  },
+  "activation_policy": {
+    "two_phase_commit": false,
+    "summary": "锐捷 RGOS 采用类 Cisco CLI，多数命令即时生效；接口默认可能处于 shutdown，VLAN 等视图在退出后才完全落盘，结束需执行 write 保存。",
+    "device_actions": [
+      {
+        "id": "ruijie_save",
+        "stage": "save",
+        "command": "write",
+        "optional": false,
+        "require_confirm": true,
+        "when_prompt_regex": null,
+        "auto_responses": [
+          { "prompt_regex": "(?i)(are you sure|confirm|continue)\\??\\s*\\[?y/n\\]?:?\\s*$", "reply": "y" }
+        ],
+        "description": "将 running-config 保存到 startup-config"
+      }
+    ],
+    "view_rules": [
+      {
+        "id": "ruijie_interface_up",
+        "scope": "interface",
+        "match_commands": ["interface ", "ip address ", "switchport "],
+        "required_actions": ["no shutdown"],
+        "trigger": "after_block",
+        "auto_prompt": true,
+        "note": "接口配置完成后确认是否需要 no shutdown 启用端口"
+      },
+      {
+        "id": "ruijie_vlan_exit",
+        "scope": "vlan",
+        "match_commands": ["vlan "],
+        "required_actions": ["exit"],
+        "trigger": "on_exit_view",
+        "auto_prompt": true,
+        "note": "VLAN 创建/改名建议退出 config-vlan 视图后再核验"
+      }
+    ],
+    "unapplied_signals": {
+      "prompt_patterns": [
+        {
+          "pattern": "\\(config[^)]*\\)#$",
+          "severity": "info",
+          "hint": "当前仍处于配置子视图，注意完成时退出至特权模式并核验"
+        }
+      ],
+      "output_patterns": [
+        {
+          "pattern": "(?i)(% Invalid input|% Incomplete command|% Ambiguous command|err-disabled|not applied|take effect|confirm|Warning:|Error:)",
+          "severity": "warn",
+          "hint": "回显出现 RGOS 报错、err-disabled 或待确认/未生效提示"
+        },
+        {
+          "pattern": "(?i)(administratively down|shutdown)",
+          "severity": "warn",
+          "hint": "检测到接口处于管理关闭状态，请确认是否漏执行 no shutdown"
+        }
+      ]
+    },
+    "post_apply_verify": {
+      "enabled": true,
+      "fetch_running_cmd": "show running-config",
+      "disable_paging_cmd": "terminal length 0",
+      "ignore_line_patterns": ["^!", "^\\s*$", "^end$", "^Building configuration", "^Current configuration"]
+    }
+  },
+  "notes": [
+    "RGOS 命令与 Cisco IOS 高度相似，部分版本使用 show mac-address-table。",
+    "Trunk 增补 VLAN 请使用 switchport trunk allowed vlan add <vlan-id>，避免覆盖原管理 VLAN。"
+  ]
+}

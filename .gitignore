@@ -6,6 +6,7 @@ src-tauri/gen/
 # Temporary / backup / runtime outputs
 _tmp/
 _backup/
+_archive/
 output/
 logs/
 *.log

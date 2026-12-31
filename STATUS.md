@@ -1,20 +1,22 @@
 # SwitchKit-Rust（SwitchKit v2）STATUS
 
-- **当前阶段**：阶段 1 最小可运行双模式骨架已完成（2027-01-01）
+- **当前阶段**：阶段 2 已完成（2027-01-01）
 - **仓库位置**：`E:\Gemini\SwitchKit-Rust\`（独立 Git 管理，未推送远端）
-- **架构规格**：`docs/SPEC_V2.md`
+- **架构规格**：`docs/SPEC_V2.md`（v2.1.0，含第七节产品化分发与开源社区规范）
 
 ## 已完成
-1. 本机编译环境就绪：VS Build Tools 2022（`17.14.38010.16`）、MSVC `cl.exe`/`link.exe` `14.44.35230.0`、Windows SDK `10.0.26100.0`、Rust `1.101.0`（`stable-x86_64-pc-windows-msvc`）。
-2. 完成 `docs/SPEC_V2.md` 正式架构规格落盘（双模式、`vendors/*.json` 外置方言与通用 `activation_policy`、配置「未生效」防漏三道保险、AI 只读副驾与 v1 兼容约定）。
-3. 完成阶段 1 骨架：Tauri v2 + Axum + Tokio + `rust-embed` 双模式后端，支持默认桌面窗口、顶栏「在浏览器打开」、`--web` 与无 WebView2 自动退化。
-4. 内置 3 个示例品牌方言 JSON（`huawei_vrp` / `h3c_comware` / `cisco_ios`，均含 `activation_policy`）与兼容 v1 的 `plans/plan.example.json`。
-5. `cargo test`（6/6 PASS）、`cargo build`（0 error / 0 warning，产出 `target/debug/switchkit.exe` 17.04 MB）与运行时 HTTP 冒烟验证全部通过。
+1. 阶段 1：Tauri v2 + Axum + Tokio + `rust-embed` 双模式骨架、`--web`/无 WebView2 自动退化、`plans/` 兼容 v1 API、3 个示例品牌方言、`LICENSE`（MIT）。
+2. 阶段 2 方言：补齐 8 个品牌方言 JSON（`huawei_vrp` / `h3c_comware` / `cisco_ios` / `ruijie_os` / `tplink_jetstream` / `zte_ros` / `maipu_os` / `generic_cli`），新增 `paging` / `healthcheck` / `discover_probes` 字段并全部通过只读护栏单测。
+3. 阶段 2 传输层：`src-tauri/src/transport/` 实现 `SwitchTransport`（串口 `serialport` 多波特率探测 + 自动翻页、SSH `russh` ring 后端、Mock 三种场景）。
+4. 阶段 2 只读探测：`src-tauri/src/discover.rs` 实现 `assert_readonly_cmd` 白名单 + 黑名单双闸、`sanitize_output` 脱敏与 `discover_device` 多方言只读探测。
+5. 阶段 2 防漏引擎：`src-tauri/src/apply.rs` 实现配置「未生效」三道保险（实时信号、外置规则建议/自动补发、before/after 运行配置核验与接口 `shutdown` 反义检查），支持 `dry_run` 只读预审。
+6. 阶段 2 API：`server.rs` 挂载 `GET /api/ports`、`POST /api/probe`、`POST /api/discover`、`POST /api/apply`；`/api/health` 暴露 `webview2_available` / `webview2_version` / `compat_mode` / `compat_notice`，前端顶栏展示兼容模式提示。
+7. 验证：`cargo test`（23/23 PASS，0 warning）、`cargo build` 通过。
 
 ## 卡点
 - 无
 
-## 下一步（阶段 2）
-- 补齐其余 5 个品牌方言 JSON（`ruijie_os` / `tplink_jetstream` / `zte_ros` / `maipu_os` / `generic_cli`）。
-- 接入 Rust 串口（`serialport`）与 SSH 传输层。
-- 落地配置「未生效」防漏三道保险引擎与模拟设备单测。
+## 下一步（阶段 3）
+- 下发前防失联红线预审（Trunk 覆盖、管理口/VLAN、批量清空等静态扫描）。
+- 改前/改后高亮 Diff 与只读健康体检（基于 `healthcheck` 命令组）。
+- 竣工交付包导出与 `GET /api/update/check`、`POST /api/feedback/export` 接口。

@@ -16,6 +16,26 @@
     "exit_config": "return",
     "save_config": "save force"
   },
+  "paging": {
+    "disable_cmd": "screen-length disable",
+    "more_patterns": ["---- More ----", "--More--", "-- More --"],
+    "continue_key": " "
+  },
+  "discover_probes": [
+    "display version",
+    "display device",
+    "display interface brief",
+    "display vlan brief",
+    "display ip routing-table",
+    "display mac-address",
+    "display lldp neighbor-information"
+  ],
+  "healthcheck": {
+    "ports": ["display interface brief", "display interface description"],
+    "poe": ["display poe device", "display poe interface"],
+    "mac_arp": ["display mac-address", "display arp"],
+    "stp": ["display stp brief", "display stp region-configuration"]
+  },
   "activation_policy": {
     "two_phase_commit": false,
     "summary": "H3C Comware 通常即时生效，部分安全/ACL/QoS/聚合或视图配置需在退出视图或执行确认动作后才应用，结束后执行 save force 保存。",

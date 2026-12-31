@@ -1,6 +1,9 @@
+pub mod apply;
+pub mod discover;
 pub mod paths;
 pub mod plans;
 pub mod server;
+pub mod transport;
 pub mod vendors;
 
 /// 在 Windows 上以严格只读方式检测系统是否已安装 WebView2 Runtime。
