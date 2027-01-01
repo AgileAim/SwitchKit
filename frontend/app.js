@@ -15,8 +15,264 @@ const state = {
   lastAiTranslate: null,
   lastHandoverHtml: "",
   aiSettings: { active_profile: "", profiles: [], presets: [], config_exists: false },
+  updateSettings: { source: "auto", custom_mirror_prefix: "" },
+  logHighlight: localStorage.getItem("switchkit_v2_log_highlight") !== "0",
   editingProfileId: null,
 };
+
+const rawLogStore = new Map();
+let rawLogSeq = 1;
+
+const LOG_HIGHLIGHT_RE =
+  /(\b(?:err-disabled|shutdown|error|failed|fail|deny|down|err)\b)|(\b(?:warning|warn|blocking|blocked|block)\b)|(\b(?:established|passed|pass|up|ok)\b)|(\b(?:\d{1,3}\.){3}\d{1,3}\b)|(\b(?:vlanif|gigabitethernet|tengigabitethernet|fastethernet|ethernet|xge|10ge|ge|gi|fa|te|eth)\s*\d+(?:\/\d+)*(?:\.\d+)?\b)|(\bvlan\s+\d{1,4}\b)/gi;
+
+function formatHighlightedLog(rawText) {
+  const escaped = esc(rawText);
+  return escaped.replace(LOG_HIGHLIGHT_RE, (m, gErr, gWarn, gOk, gIp, gPort, gVlan) => {
+    if (gErr) return `<span class="hl-err">${m}</span>`;
+    if (gWarn) return `<span class="hl-warn">${m}</span>`;
+    if (gOk) return `<span class="hl-ok">${m}</span>`;
+    if (gIp) return `<span class="hl-ip">${m}</span>`;
+    if (gPort) return `<span class="hl-port">${m}</span>`;
+    if (gVlan) return `<span class="hl-vlan">${m}</span>`;
+    return m;
+  });
+}
+
+function renderLogPreBlock(rawText) {
+  const text = String(rawText ?? "");
+  const id = `log-${rawLogSeq++}`;
+  rawLogStore.set(id, text);
+  if (rawLogStore.size > 300) {
+    const oldest = rawLogStore.keys().next().value;
+    rawLogStore.delete(oldest);
+  }
+  const content = state.logHighlight ? formatHighlightedLog(text) : esc(text);
+  const toggleLabel = state.logHighlight ? "纯文本" : "高亮";
+  return `
+    <div class="log-block">
+      <div class="log-toolbar">
+        <button class="btn btn-xs" type="button" data-log-toggle="${id}">${toggleLabel}</button>
+        <button class="btn btn-xs" type="button" data-log-copy="${id}">复制原文</button>
+      </div>
+      <pre class="cli-pre" data-log-id="${id}">${content}</pre>
+    </div>
+  `;
+}
+
+function applyLogHighlightMode(enabled) {
+  state.logHighlight = !!enabled;
+  try {
+    localStorage.setItem("switchkit_v2_log_highlight", state.logHighlight ? "1" : "0");
+  } catch {}
+  document.querySelectorAll("pre.cli-pre[data-log-id]").forEach((pre) => {
+    const id = pre.dataset.logId;
+    const raw = rawLogStore.get(id);
+    if (raw == null) return;
+    pre.innerHTML = state.logHighlight ? formatHighlightedLog(raw) : esc(raw);
+  });
+  document.querySelectorAll("[data-log-toggle]").forEach((btn) => {
+    btn.textContent = state.logHighlight ? "纯文本" : "高亮";
+  });
+}
+
+async function copyPlainText(text, okMsg = "已复制纯文本到剪贴板") {
+  const str = String(text ?? "");
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(str);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = str;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    toast(okMsg);
+  } catch (e) {
+    toast("复制失败：" + e.message, true);
+  }
+}
+
+document.addEventListener("click", (e) => {
+  const toggleBtn = e.target.closest?.("[data-log-toggle]");
+  if (toggleBtn) {
+    applyLogHighlightMode(!state.logHighlight);
+    return;
+  }
+  const copyBtn = e.target.closest?.("[data-log-copy]");
+  if (copyBtn) {
+    const raw = rawLogStore.get(copyBtn.dataset.logCopy) ?? "";
+    copyPlainText(raw, "已复制原始纯文本");
+  }
+});
+
+/* ==================== 快捷排查命令片段（8 厂商 x 5+ 高频只读场景 + 本地自定义） ==================== */
+const CUSTOM_SNIPPETS_KEY = "switchkit_v2_custom_snippets";
+const BUILTIN_SNIPPETS = {
+  huawei_vrp: [
+    { label: "查接口状态", command: "display interface brief" },
+    { label: "查光模块功率", command: "display transceiver verbose" },
+    { label: "查 MAC / ARP", command: "display mac-address" },
+    { label: "查生成树 / 环路", command: "display stp brief" },
+    { label: "查 CPU / 内存", command: "display cpu-usage" },
+  ],
+  h3c_comware: [
+    { label: "查接口状态", command: "display interface brief" },
+    { label: "查光模块功率", command: "display transceiver diagnosis interface" },
+    { label: "查 MAC / ARP", command: "display mac-address" },
+    { label: "查生成树 / 环路", command: "display stp brief" },
+    { label: "查 CPU / 内存", command: "display cpu-usage" },
+  ],
+  cisco_ios: [
+    { label: "查接口状态", command: "show interfaces status" },
+    { label: "查光模块功率", command: "show interfaces transceiver detail" },
+    { label: "查 MAC / ARP", command: "show mac address-table" },
+    { label: "查生成树 / 环路", command: "show spanning-tree summary" },
+    { label: "查 CPU / 内存", command: "show processes cpu sorted" },
+  ],
+  ruijie_os: [
+    { label: "查接口状态", command: "show interfaces status" },
+    { label: "查光模块功率", command: "show interfaces transceiver" },
+    { label: "查 MAC / ARP", command: "show mac-address-table" },
+    { label: "查生成树 / 环路", command: "show spanning-tree summary" },
+    { label: "查 CPU / 内存", command: "show cpu" },
+  ],
+  tplink_jetstream: [
+    { label: "查接口状态", command: "show interface status" },
+    { label: "查光模块功率", command: "show fiber-module ddm" },
+    { label: "查 MAC / ARP", command: "show mac address-table" },
+    { label: "查生成树 / 环路", command: "show spanning-tree active" },
+    { label: "查 CPU / 内存", command: "show system-info" },
+  ],
+  zte_ros: [
+    { label: "查接口状态", command: "show interface brief" },
+    { label: "查光模块功率", command: "show optical-module info" },
+    { label: "查 MAC / ARP", command: "show mac" },
+    { label: "查生成树 / 环路", command: "show spanning-tree" },
+    { label: "查 CPU / 内存", command: "show processor" },
+  ],
+  maipu_os: [
+    { label: "查接口状态", command: "show interface brief" },
+    { label: "查光模块功率", command: "show interface transceiver" },
+    { label: "查 MAC / ARP", command: "show mac-address-table" },
+    { label: "查生成树 / 环路", command: "show spanning-tree brief" },
+    { label: "查 CPU / 内存", command: "show cpu" },
+  ],
+  generic_cli: [
+    { label: "查接口状态", command: "show interface brief" },
+    { label: "查光模块功率", command: "show transceiver" },
+    { label: "查 MAC / ARP", command: "show mac address-table" },
+    { label: "查生成树 / 环路", command: "show spanning-tree" },
+    { label: "查 CPU / 内存", command: "show version" },
+  ],
+};
+
+function loadCustomSnippets() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CUSTOM_SNIPPETS_KEY) || "{}");
+    return raw && typeof raw === "object" ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveCustomSnippets(map) {
+  try {
+    localStorage.setItem(CUSTOM_SNIPPETS_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+function getSnippetsForVendor(vendorId) {
+  const vid = vendorId && BUILTIN_SNIPPETS[vendorId] ? vendorId : "huawei_vrp";
+  const builtins = (BUILTIN_SNIPPETS[vid] || []).map((item) => ({ ...item, custom: false }));
+  const customMap = loadCustomSnippets();
+  const customs = (Array.isArray(customMap[vid]) ? customMap[vid] : []).map((item, idx) => ({
+    ...item,
+    custom: true,
+    customIdx: idx,
+  }));
+  return [...builtins, ...customs];
+}
+
+function renderSnippetsBar() {
+  const grid = document.getElementById("snippetsGrid");
+  const badge = document.getElementById("snippetsVendorBadge");
+  if (!grid || !badge) return;
+  const vendorId = document.getElementById("hcVendorSelect")?.value || "huawei_vrp";
+  const vendorObj = state.vendors.find((v) => v.id === vendorId);
+  badge.textContent = vendorObj ? vendorObj.name : vendorId;
+
+  const list = getSnippetsForVendor(vendorId);
+  grid.innerHTML = list
+    .map(
+      (item, idx) => `
+      <div class="snippet-chip">
+        <div class="snippet-top">
+          <strong>${esc(item.label)}</strong>
+          ${item.custom ? `<span class="tag tag-ok">自定义</span>` : ""}
+        </div>
+        <div class="snippet-cmd">${esc(item.command)}</div>
+        <div class="snippet-actions">
+          <button class="btn btn-xs btn-primary" type="button" data-snip-use="${idx}">带入只读检查</button>
+          <button class="btn btn-xs" type="button" data-snip-copy="${idx}">复制</button>
+          ${item.custom ? `<button class="btn btn-xs btn-danger" type="button" data-snip-del="${item.customIdx}">删除</button>` : ""}
+        </div>
+      </div>`
+    )
+    .join("");
+
+  grid.querySelectorAll("[data-snip-use]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = list[Number(btn.dataset.snipUse)];
+      if (!item) return;
+      const input = document.getElementById("discoverExtraCmds");
+      if (input) {
+        input.value = item.command;
+      }
+      switchView("connect");
+      toast(`已将「${item.label}」带入只读检查输入框`);
+    });
+  });
+  grid.querySelectorAll("[data-snip-copy]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = list[Number(btn.dataset.snipCopy)];
+      if (item) copyPlainText(item.command, `已复制命令：${item.command}`);
+    });
+  });
+  grid.querySelectorAll("[data-snip-del]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const delIdx = Number(btn.dataset.snipDel);
+      const map = loadCustomSnippets();
+      if (!Array.isArray(map[vendorId])) return;
+      map[vendorId].splice(delIdx, 1);
+      saveCustomSnippets(map);
+      renderSnippetsBar();
+      toast("已删除自定义片段");
+    });
+  });
+}
+
+function addCustomSnippet() {
+  const vendorId = document.getElementById("hcVendorSelect")?.value || "huawei_vrp";
+  const label = document.getElementById("newSnippetLabel").value.trim();
+  const command = document.getElementById("newSnippetCmd").value.trim();
+  if (!label || !command) {
+    toast("请填写片段名称和只读命令", true);
+    return;
+  }
+  const map = loadCustomSnippets();
+  if (!Array.isArray(map[vendorId])) map[vendorId] = [];
+  map[vendorId].push({ label, command });
+  saveCustomSnippets(map);
+  document.getElementById("newSnippetLabel").value = "";
+  document.getElementById("newSnippetCmd").value = "";
+  renderSnippetsBar();
+  toast(`已添加到当前厂商：${label}`);
+}
 
 function esc(val) {
   return String(val ?? "")
@@ -201,6 +457,7 @@ async function loadVendors() {
       if (idx === 5 && state.vendors.some((v) => v.id === "huawei_vrp")) el.value = "huawei_vrp";
     }
   );
+  renderSnippetsBar();
 
   const grid = document.getElementById("vendorsCardsGrid");
   grid.innerHTML = state.vendors
@@ -517,7 +774,7 @@ async function runDiscover(overrideExtraCmds = null) {
       (st) => `
       <details class="raw-fold">
         <summary><code>${esc(st.command)}</code> · ${st.recognized ? "已识别" : "设备不支持已跳过"} (${st.duration_ms} ms)</summary>
-        <pre class="cli-pre">${esc(st.output)}</pre>
+        ${renderLogPreBlock(st.output)}
       </details>`
     )
     .join("");
@@ -613,7 +870,7 @@ async function runHealthcheck() {
           ${findingsHtml || `<div class="muted mt-6">未检出异常指标。</div>`}
           <details class="raw-fold">
             <summary>查看本项原始回显</summary>
-            <pre class="cli-pre">${esc(sec.raw_output)}</pre>
+            ${renderLogPreBlock(sec.raw_output)}
           </details>
         </div>
       `;
@@ -752,10 +1009,17 @@ async function runApply(dry_run) {
       <div class="finding-row critical">
         <strong>[未生效告警] <code>${esc(m.command)}</code></strong>
         <div class="mt-6">${esc(m.reason)}</div>
-        ${m.raw_output ? `<pre class="cli-pre">${esc(m.raw_output)}</pre>` : ""}
+        ${m.raw_output ? renderLogPreBlock(m.raw_output) : ""}
       </div>`
     )
     .join("");
+
+  const applyStepsRaw = (res.steps || [])
+    .map((s) => `$ ${s.command}\n${s.raw_output || "(无输出)"}`)
+    .join("\n----------------------------------------\n");
+  const applyStepsLogHtml = applyStepsRaw
+    ? `<details class="raw-fold mt-10"><summary>查看全部下发执行日志（共 ${(res.steps || []).length} 条）</summary>${renderLogPreBlock(applyStepsRaw)}</details>`
+    : "";
 
   vbox.className = "";
   vbox.innerHTML = `
@@ -773,6 +1037,7 @@ async function runApply(dry_run) {
         ? `<div class="subcard mt-10"><strong>已确认生效的配置项：</strong><div class="mt-6 mono">${effective.map((c) => `<code>${esc(c)}</code>`).join(" ")}</div></div>`
         : ""
     }
+    ${applyStepsLogHtml}
   `;
 
   vbox.querySelectorAll("[data-append-cmd]").forEach((btn) => {
@@ -813,9 +1078,11 @@ function loadHandoverMeta() {
   } catch {}
   document.getElementById("hoClientName").value = saved.client_name || "";
   document.getElementById("hoContractorName").value = saved.contractor_name || "";
+  document.getElementById("hoReportHeader").value = saved.report_header || "";
   document.getElementById("hoOperator").value = saved.operator || "";
   document.getElementById("hoAcceptDate").value = saved.acceptance_date || todayDateStr();
   document.getElementById("hoNotes").value = saved.notes || "";
+  document.getElementById("hoShowFooterBrand").checked = saved.show_footer_brand !== false;
   if (saved.project_name) {
     document.getElementById("hoProjectName").value = saved.project_name;
   }
@@ -824,11 +1091,13 @@ function loadHandoverMeta() {
 function saveHandoverMeta() {
   const meta = {
     project_name: document.getElementById("hoProjectName").value.trim(),
+    report_header: document.getElementById("hoReportHeader").value.trim(),
     client_name: document.getElementById("hoClientName").value.trim(),
     contractor_name: document.getElementById("hoContractorName").value.trim(),
     operator: document.getElementById("hoOperator").value.trim(),
     acceptance_date: document.getElementById("hoAcceptDate").value.trim(),
     notes: document.getElementById("hoNotes").value,
+    show_footer_brand: document.getElementById("hoShowFooterBrand").checked,
   };
   try {
     localStorage.setItem(HANDOVER_META_KEY, JSON.stringify(meta));
@@ -899,11 +1168,13 @@ function collectHandoverPayload() {
   return {
     plan_file: planFile,
     project_name: document.getElementById("hoProjectName").value.trim() || null,
+    report_header: document.getElementById("hoReportHeader").value.trim() || null,
     client_name: document.getElementById("hoClientName").value.trim() || null,
     contractor_name: document.getElementById("hoContractorName").value.trim() || null,
     operator: document.getElementById("hoOperator").value.trim() || null,
     acceptance_date: document.getElementById("hoAcceptDate").value.trim() || null,
     notes: document.getElementById("hoNotes").value.trim() || null,
+    show_footer_brand: document.getElementById("hoShowFooterBrand").checked,
     before_cfg: state.lastApply?.before_cfg || null,
     after_cfg: state.lastApply?.after_cfg || null,
     verify_report: state.lastApply?.verify_report || null,
@@ -1330,7 +1601,7 @@ async function runAiInvestigate() {
         : `<span class="tag tag-ok">只读已执行 · ${esc(st.duration_ms ?? 0)} ms</span>`;
       const detail = st.blocked
         ? `<div class="mt-6">拦截原因：${esc(st.block_reason || "非只读命令")}</div>`
-        : `<details class="raw-fold mt-6"><summary>查看脱敏回显摘要</summary><pre class="cli-pre">${esc(st.output || "(无输出)")}</pre></details>`;
+        : `<details class="raw-fold mt-6"><summary>查看脱敏回显摘要</summary>${renderLogPreBlock(st.output || "(无输出)")}</details>`;
       return `
         <div class="${cls}">
           <div class="slot-top">
@@ -1499,20 +1770,205 @@ async function exportFeedbackZip() {
   toast(`脱敏诊断包已生成：${res.file_name}`);
 }
 
+function updateSourceLabel(id) {
+  const map = {
+    custom_mirror: "自定义加速源",
+    mirror_ghproxy: "国内加速源 (gh-proxy)",
+    mirror_ghfast: "国内加速源 (ghfast)",
+    github_direct: "GitHub 直连",
+  };
+  return map[id] || id || "未知源";
+}
+
+function renderUpdateSettingsHint() {
+  const el = document.getElementById("updateSettingsStatus");
+  if (!el) return;
+  const src = document.getElementById("updateSourceSelect")?.value || "auto";
+  const mirror = document.getElementById("updateMirrorInput")?.value.trim() || "";
+  const modeText =
+    src === "github"
+      ? "GitHub 直连"
+      : src === "custom"
+      ? `自定义加速前缀（${mirror || "未填写，将回退 GitHub 直连"}）`
+      : mirror
+      ? `自动（自定义优先 → 国内镜像 → GitHub 直连兜底）`
+      : "自动（国内镜像优先 → GitHub 直连兜底）";
+  el.textContent = `当前策略：${modeText}`;
+}
+
+async function loadUpdateSettings() {
+  const res = await api("/api/settings/update");
+  if (!res.ok) return;
+  state.updateSettings = {
+    source: res.source || "auto",
+    custom_mirror_prefix: res.custom_mirror_prefix || "",
+  };
+  const sel = document.getElementById("updateSourceSelect");
+  const inp = document.getElementById("updateMirrorInput");
+  if (sel) sel.value = state.updateSettings.source;
+  if (inp) inp.value = state.updateSettings.custom_mirror_prefix;
+  renderUpdateSettingsHint();
+}
+
+async function saveUpdateSettings() {
+  const source = document.getElementById("updateSourceSelect").value || "auto";
+  const custom_mirror_prefix = document.getElementById("updateMirrorInput").value.trim();
+  const res = await api("/api/settings/update", {
+    method: "POST",
+    body: JSON.stringify({ source, custom_mirror_prefix }),
+  });
+  if (!res.ok) {
+    toast(res.error || "保存更新源设置失败", true);
+    return;
+  }
+  state.updateSettings = {
+    source: res.source,
+    custom_mirror_prefix: res.custom_mirror_prefix || "",
+  };
+  renderUpdateSettingsHint();
+  toast("更新源设置已保存至本机");
+}
+
 async function checkGithubUpdate() {
   const banner = document.getElementById("updateCheckBanner");
   banner.classList.remove("hidden");
-  banner.innerHTML = `<span class="muted">正在检查新版本...</span>`;
-  const res = await api("/api/update/check");
+  banner.innerHTML = `<span class="muted">正在多源顺序检查新版本...</span>`;
+  const source = document.getElementById("updateSourceSelect")?.value || "";
+  const mirror = document.getElementById("updateMirrorInput")?.value.trim() || "";
+  const qs = new URLSearchParams();
+  if (source) qs.set("source", source);
+  if (mirror) qs.set("mirror", mirror);
+  const res = await api(`/api/update/check${qs.toString() ? "?" + qs.toString() : ""}`);
+  const srcTag = res.source_used
+    ? `<span class="tag">${esc(updateSourceLabel(res.source_used))}</span>`
+    : `<span class="tag">离线跳过</span>`;
   banner.innerHTML = `
     <div class="slot-top">
       <div>
         <strong>当前版本：v${esc(res.current_version || "2.0.0")}</strong>
         <span class="ml-8">${esc(res.message || "")}</span>
       </div>
-      <span class="tag ${res.has_update ? "tag-warn" : "tag-ok"}">${res.has_update ? `发现新版本 ${esc(res.latest_version)}` : res.offline ? "当前离线或暂无新版" : "已是最新"}</span>
+      <div class="row-gap">
+        ${srcTag}
+        <span class="tag ${res.has_update ? "tag-warn" : "tag-ok"}">${res.has_update ? `发现新版本 ${esc(res.latest_version)}` : res.offline ? "当前离线" : "已是最新"}</span>
+      </div>
     </div>
   `;
+}
+
+/* ==================== 全局快捷命令面板（Ctrl+K） ==================== */
+let paletteItems = [];
+let paletteActiveIdx = 0;
+
+function buildPaletteCatalog() {
+  const items = [
+    { group: "视图", title: "切换到：方案与槽位", sub: "Alt+1 · 项目规划与多槽位管理", run: () => switchView("plans") },
+    { group: "视图", title: "切换到：连接与摸底", sub: "Alt+2 · 串口 Console / SSH / 只读摸底", run: () => switchView("connect") },
+    { group: "视图", title: "切换到：只读一键体检", sub: "Alt+3 · 4 大项体检与快捷命令片段", run: () => switchView("health") },
+    { group: "视图", title: "切换到：安全下发与 Diff", sub: "Alt+4 · 防失联预审、下发核验与对比", run: () => switchView("apply") },
+    { group: "视图", title: "切换到：AI 助手与设置", sub: "Alt+5 · 模型设置、诊断翻译与更新源", run: () => switchView("ai") },
+    { group: "视图", title: "切换到：竣工交付", sub: "Alt+6 · A4 验收报告预览与交付包", run: () => switchView("handover") },
+    { group: "主题", title: "主题：跟随系统", sub: "自动跟随 Windows 浅色/深色设置", run: () => setThemePreference("system") },
+    { group: "主题", title: "主题：护眼浅色", sub: "暖米白柔和浅色主题", run: () => setThemePreference("light") },
+    { group: "主题", title: "主题：柔和深色", sub: "低眩光深色主题", run: () => setThemePreference("dark") },
+    {
+      group: "显示",
+      title: state.logHighlight ? "日志显示：切换为纯文本" : "日志显示：开启关键字高亮",
+      sub: "不影响复制与导出原始纯文本",
+      run: () => applyLogHighlightMode(!state.logHighlight),
+    },
+  ];
+
+  const curVendor = document.getElementById("hcVendorSelect")?.value || "huawei_vrp";
+  getSnippetsForVendor(curVendor).forEach((s) => {
+    items.push({
+      group: "当前厂商片段",
+      title: `${s.label}`,
+      sub: `${curVendor} · ${s.command}（回车复制）`,
+      run: () => copyPlainText(s.command, `已复制命令：${s.command}`),
+    });
+  });
+
+  const vendorIds = Object.keys(BUILTIN_SNIPPETS);
+  vendorIds.forEach((vid) => {
+    const vObj = state.vendors.find((v) => v.id === vid);
+    const vName = vObj ? vObj.name : vid;
+    BUILTIN_SNIPPETS[vid].forEach((s) => {
+      items.push({
+        group: "速查",
+        title: `${vName} · ${s.label}`,
+        sub: s.command,
+        run: () => copyPlainText(s.command, `已复制 ${vName} 命令：${s.command}`),
+      });
+    });
+    if (vObj?.commands?.save_config) {
+      const saveCmd = vObj.commands.save_config;
+      items.push({
+        group: "速查",
+        title: `${vName} · 保存配置`,
+        sub: saveCmd,
+        run: () => copyPlainText(saveCmd, `已复制保存命令：${saveCmd}`),
+      });
+    }
+  });
+
+  return items;
+}
+
+function renderPaletteList() {
+  const listEl = document.getElementById("cmdPaletteList");
+  if (!listEl) return;
+  const query = (document.getElementById("cmdPaletteInput")?.value || "").trim().toLowerCase();
+  const tokens = query ? query.split(/\s+/).filter(Boolean) : [];
+  const all = buildPaletteCatalog();
+  paletteItems = all.filter((it) => {
+    if (!tokens.length) return true;
+    const hay = `${it.group} ${it.title} ${it.sub}`.toLowerCase();
+    return tokens.every((t) => hay.includes(t));
+  }).slice(0, 40);
+
+  if (paletteActiveIdx >= paletteItems.length) paletteActiveIdx = 0;
+  if (!paletteItems.length) {
+    listEl.innerHTML = `<div class="empty-box">未找到匹配的视图、主题或命令</div>`;
+    return;
+  }
+  listEl.innerHTML = paletteItems
+    .map(
+      (it, idx) => `
+      <button type="button" class="cmd-palette-item ${idx === paletteActiveIdx ? "active" : ""}" data-pal-idx="${idx}">
+        <div class="cmd-palette-main">
+          <span class="cmd-palette-title">${esc(it.title)}</span>
+          <span class="cmd-palette-sub mono">${esc(it.sub)}</span>
+        </div>
+        <span class="tag">${esc(it.group)}</span>
+      </button>`
+    )
+    .join("");
+
+  listEl.querySelectorAll("[data-pal-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = paletteItems[Number(btn.dataset.palIdx)];
+      closeCommandPalette();
+      if (item) item.run();
+    });
+  });
+  const activeEl = listEl.querySelector(".cmd-palette-item.active");
+  if (activeEl) activeEl.scrollIntoView({ block: "nearest" });
+}
+
+function openCommandPalette() {
+  const modal = document.getElementById("cmdPaletteModal");
+  const inp = document.getElementById("cmdPaletteInput");
+  if (!modal || !inp) return;
+  paletteActiveIdx = 0;
+  inp.value = "";
+  modal.classList.remove("hidden");
+  renderPaletteList();
+  setTimeout(() => inp.focus(), 10);
+}
+
+function closeCommandPalette() {
+  document.getElementById("cmdPaletteModal")?.classList.add("hidden");
 }
 
 /* ==================== 9. 事件绑定与初始化 ==================== */
@@ -1522,14 +1978,55 @@ function bindEvents() {
     btn.addEventListener("click", () => switchView(btn.dataset.view));
   });
   window.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      const modal = document.getElementById("cmdPaletteModal");
+      if (modal && modal.classList.contains("hidden")) {
+        openCommandPalette();
+      } else {
+        closeCommandPalette();
+      }
+      return;
+    }
     if (e.altKey && ["1", "2", "3", "4", "5", "6"].includes(e.key)) {
       const map = ["plans", "connect", "health", "apply", "ai", "handover"];
       switchView(map[Number(e.key) - 1]);
     }
     if (e.key === "Escape") {
       document.getElementById("handoverPreviewModal")?.classList.add("hidden");
+      closeCommandPalette();
     }
   });
+
+  document.getElementById("cmdPaletteTriggerBtn").addEventListener("click", openCommandPalette);
+  document.getElementById("cmdPaletteModal").addEventListener("click", (e) => {
+    if (e.target.id === "cmdPaletteModal") closeCommandPalette();
+  });
+  document.getElementById("cmdPaletteInput").addEventListener("input", () => {
+    paletteActiveIdx = 0;
+    renderPaletteList();
+  });
+  document.getElementById("cmdPaletteInput").addEventListener("keydown", (e) => {
+    if (!paletteItems.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      paletteActiveIdx = (paletteActiveIdx + 1) % paletteItems.length;
+      renderPaletteList();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      paletteActiveIdx = (paletteActiveIdx - 1 + paletteItems.length) % paletteItems.length;
+      renderPaletteList();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const item = paletteItems[paletteActiveIdx];
+      closeCommandPalette();
+      if (item) item.run();
+    }
+  });
+
+  // 快捷命令片段栏
+  document.getElementById("hcVendorSelect").addEventListener("change", renderSnippetsBar);
+  document.getElementById("addSnippetBtn").addEventListener("click", addCustomSnippet);
 
   // 主题切换
   document.querySelectorAll(".seg-btn[data-theme-pref]").forEach((btn) => {
@@ -1767,9 +2264,13 @@ function bindEvents() {
     refreshHandoverReadyStatus();
     previewHandoverReport(false);
   });
-  ["hoProjectName", "hoClientName", "hoContractorName", "hoOperator", "hoAcceptDate", "hoNotes"].forEach((id) => {
+  ["hoProjectName", "hoReportHeader", "hoClientName", "hoContractorName", "hoOperator", "hoAcceptDate", "hoNotes"].forEach((id) => {
     document.getElementById(id).addEventListener("input", saveHandoverMeta);
     document.getElementById(id).addEventListener("change", saveHandoverMeta);
+  });
+  document.getElementById("hoShowFooterBrand").addEventListener("change", () => {
+    saveHandoverMeta();
+    previewHandoverReport(false);
   });
   document.getElementById("previewHandoverBtn").addEventListener("click", () => previewHandoverReport(false));
   document.getElementById("downloadHandoverZipBtn").addEventListener("click", () => exportHandoverZip(true));
@@ -1835,6 +2336,13 @@ function bindEvents() {
     document.getElementById("feedbackSection").scrollIntoView({ behavior: "smooth" });
   });
   document.getElementById("checkUpdateBtn").addEventListener("click", checkGithubUpdate);
+  document.getElementById("checkUpdateSettingsBtn").addEventListener("click", () => {
+    checkGithubUpdate();
+    document.getElementById("updateCheckBanner")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+  document.getElementById("saveUpdateSettingsBtn").addEventListener("click", saveUpdateSettings);
+  document.getElementById("updateSourceSelect").addEventListener("change", renderUpdateSettingsHint);
+  document.getElementById("updateMirrorInput").addEventListener("input", renderUpdateSettingsHint);
 }
 
 (async function init() {
@@ -1842,6 +2350,7 @@ function bindEvents() {
   loadHandoverMeta();
   bindEvents();
   refreshConnSummaryPill();
+  renderSnippetsBar();
   try {
     await Promise.all([
       loadHealth(),
@@ -1850,6 +2359,7 @@ function bindEvents() {
       loadSerialPorts(),
       refreshBackupsList(),
       loadAiSettings(),
+      loadUpdateSettings(),
     ]);
   } catch (e) {
     toast("初始化连接本地服务异常：" + e.message, true);

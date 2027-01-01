@@ -913,8 +913,38 @@ async fn api_ai_translate(
     (StatusCode::OK, Json(v)).into_response()
 }
 
-async fn api_update_check() -> Response {
-    let v = ai::check_update().await;
+#[derive(Deserialize, Default)]
+struct UpdateCheckQuery {
+    #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
+    mirror: Option<String>,
+}
+
+async fn api_settings_update_get(State(state): State<AppState>) -> Response {
+    (StatusCode::OK, Json(ai::get_update_settings(&state.data_dir))).into_response()
+}
+
+async fn api_settings_update_save(
+    State(state): State<AppState>,
+    Json(req): Json<ai::UpdateSettingsRequest>,
+) -> Response {
+    match ai::save_update_settings(&state.data_dir, &req) {
+        Ok(resp) => (StatusCode::OK, Json(resp)).into_response(),
+        Err(e) => json_error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn api_update_check(
+    State(state): State<AppState>,
+    Query(q): Query<UpdateCheckQuery>,
+) -> Response {
+    let v = ai::check_update(
+        &state.data_dir,
+        q.source.as_deref(),
+        q.mirror.as_deref(),
+    )
+    .await;
     (StatusCode::OK, Json(v)).into_response()
 }
 
@@ -973,6 +1003,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/settings/ai",
             get(api_settings_ai_get).post(api_settings_ai_save),
+        )
+        .route(
+            "/api/settings/update",
+            get(api_settings_update_get).post(api_settings_update_save),
         )
         .route("/api/ai/test", post(api_ai_test))
         .route("/api/ai/plan", post(api_ai_plan))
@@ -1654,7 +1688,8 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(handover_v["ok"], true);
         let handover_file = handover_v["file_name"].as_str().expect("file_name").to_string();
-        assert!(handover_file.starts_with("SwitchKit_Handover_"));
+        assert!(!handover_file.starts_with("SwitchKit_"));
+        assert!(handover_file.contains("Handover_"));
         assert!(handover_file.ends_with(".zip"));
         assert_eq!(
             handover_v["rel_path"],

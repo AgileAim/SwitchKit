@@ -1240,6 +1240,245 @@ pre.cli-pre {
   background: var(--crit-bg);
 }
 
+.cmd-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 1.45;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background: var(--glass-subtle);
+  color: var(--text-secondary);
+}
+
+/* ==================== 日志关键字高亮与工具条 ==================== */
+.log-block {
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-code);
+  overflow: hidden;
+}
+
+.log-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--glass-subtle);
+}
+
+.log-block pre.cli-pre {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.hl-ok {
+  color: #15803d;
+  font-weight: 600;
+}
+.hl-err {
+  color: #dc2626;
+  font-weight: 600;
+}
+.hl-warn {
+  color: #b45309;
+  font-weight: 600;
+}
+.hl-ip {
+  color: #2563eb;
+}
+.hl-port {
+  color: #0f766e;
+  font-weight: 500;
+}
+.hl-vlan {
+  color: #7c3aed;
+  font-weight: 500;
+}
+
+[data-theme="dark"] .hl-ok {
+  color: #4ade80;
+}
+[data-theme="dark"] .hl-err {
+  color: #f87171;
+}
+[data-theme="dark"] .hl-warn {
+  color: #fbbf24;
+}
+[data-theme="dark"] .hl-ip {
+  color: #60a5fa;
+}
+[data-theme="dark"] .hl-port {
+  color: #2dd4bf;
+}
+[data-theme="dark"] .hl-vlan {
+  color: #c4b5fd;
+}
+
+/* ==================== 快捷排查命令片段栏 ==================== */
+.snippets-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+}
+
+.snippet-chip {
+  border: 1px solid var(--border);
+  background: var(--glass-subtle);
+  border-radius: var(--radius-md);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.snippet-chip:hover {
+  border-color: var(--accent);
+}
+
+.snippet-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.snippet-cmd {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 4px 7px;
+  word-break: break-all;
+}
+
+.snippet-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.snippet-add-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 760px) {
+  .snippet-add-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==================== 全局快捷命令面板（Ctrl+K） ==================== */
+.cmd-palette-panel {
+  width: min(680px, 100%);
+  max-height: min(76vh, 620px);
+  display: flex;
+  flex-direction: column;
+  background: var(--glass-surface-strong);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--glass-highlight), var(--shadow-float);
+  overflow: hidden;
+}
+
+.cmd-palette-head {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cmd-palette-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 14.5px;
+  line-height: 1.5;
+  outline: none;
+}
+
+.cmd-palette-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cmd-palette-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.cmd-palette-item:hover,
+.cmd-palette-item.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.cmd-palette-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cmd-palette-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cmd-palette-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmd-palette-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  background: var(--glass-subtle);
+}
+
 .modal-head {
   display: flex;
   align-items: center;

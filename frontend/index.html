@@ -101,6 +101,10 @@
             <button class="seg-btn" data-theme-pref="light" title="暖米白护眼浅色主题">护眼浅色</button>
             <button class="seg-btn" data-theme-pref="dark" title="低眩光柔和深色主题">柔和深色</button>
           </div>
+          <button class="btn btn-subtle cmd-trigger-btn" id="cmdPaletteTriggerBtn" title="打开全局快捷命令面板 (Ctrl+K)">
+            <span>快捷搜索</span>
+            <kbd>Ctrl+K</kbd>
+          </button>
           <button class="btn btn-accent-outline" id="quickHandoverBtn" title="一键打开甲方交付报告预览与导出中心 (Alt+6)">一键交付报告</button>
           <button class="btn btn-subtle" id="globalRefreshBtn" title="刷新本地状态与方案数据">刷新</button>
           <button class="btn btn-primary" id="openBrowserBtn" title="在系统默认浏览器中打开当前页面">在浏览器打开</button>
@@ -423,6 +427,25 @@
             </div>
           </div>
 
+          <!-- 按品牌分组的快捷排查命令片段栏 -->
+          <details class="card collapsible-card mt-14" id="snippetsBarCard" open>
+            <summary class="collapsible-head">
+              <div class="row-gap">
+                <strong>快捷排查命令片段</strong>
+                <span class="tag" id="snippetsVendorBadge">华为 VRP</span>
+              </div>
+              <span class="muted">随左上角所选厂商自动切换 · 支持一键带入只读检查、复制与自定义保存</span>
+            </summary>
+            <div class="collapsible-body">
+              <div class="snippets-grid" id="snippetsGrid"></div>
+              <div class="snippet-add-row mt-10">
+                <input type="text" id="newSnippetLabel" class="input" placeholder="自定义片段名称（如：查电源状态）" />
+                <input type="text" id="newSnippetCmd" class="input mono" placeholder="只读命令（如：display power）" />
+                <button class="btn btn-xs btn-primary" id="addSnippetBtn" type="button">+ 添加到当前厂商</button>
+              </div>
+            </div>
+          </details>
+
           <!-- 红黄绿状态仪表卡 -->
           <div class="meter-grid mt-14" id="hcMeters">
             <div class="meter-card">
@@ -705,6 +728,35 @@
             </div>
           </div>
 
+          <!-- 软件更新设置（国内优先多源兜底） -->
+          <div class="card mt-14" id="updateSettingsCard">
+            <div class="card-head">
+              <div>
+                <strong>软件更新源设置</strong>
+                <span class="muted ml-8">断网机房环境下静默跳过，不影响启动与本地调试功能</span>
+              </div>
+              <div class="row-gap">
+                <button class="btn btn-xs" id="saveUpdateSettingsBtn" type="button">保存更新源</button>
+                <button class="btn btn-primary btn-xs" id="checkUpdateSettingsBtn" type="button">立即检查更新</button>
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <label class="field">
+                <span>更新源模式</span>
+                <select id="updateSourceSelect" class="input">
+                  <option value="auto">自动（国内镜像优先，GitHub 直连兜底）</option>
+                  <option value="github">GitHub 直连</option>
+                  <option value="custom">自定义加速前缀</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>自定义加速前缀（选填，仅保存在本机）</span>
+                <input type="text" id="updateMirrorInput" class="input mono" placeholder="例如：https://gh-proxy.com/" />
+              </label>
+            </div>
+            <div id="updateSettingsStatus" class="muted mt-6">当前策略：自动（国内镜像优先兜底）</div>
+          </div>
+
           <!-- 脱敏反馈包导出区 -->
           <div class="card mt-14" id="feedbackSection">
             <div class="card-head">
@@ -788,6 +840,13 @@
 
               <div class="mt-10">
                 <label class="field">
+                  <span>报告抬头 / 交付单位（选填；留空则使用通用标题与项目名作为文件名前缀）</span>
+                  <input type="text" id="hoReportHeader" class="input" placeholder="如：华东弱电集成工程部（可选）" />
+                </label>
+              </div>
+
+              <div class="mt-10">
+                <label class="field">
                   <span>现场工程师</span>
                   <input type="text" id="hoOperator" class="input" placeholder="填写实施负责人姓名" />
                 </label>
@@ -809,6 +868,10 @@
                   <label class="check-chip"><input type="checkbox" id="hoIncDiff" checked /> <span>改前改后配置 Diff</span></label>
                   <label class="check-chip"><input type="checkbox" id="hoIncBackups" checked /> <span>原始配置备份</span></label>
                 </div>
+                <label class="check-inline mt-10">
+                  <input type="checkbox" id="hoShowFooterBrand" checked />
+                  <span>显示页脚工具标识（取消勾选后完全无水印导出）</span>
+                </label>
               </div>
 
               <div class="action-bar mt-14">
@@ -849,6 +912,21 @@
         </div>
       </div>
       <iframe id="handoverModalFrame" class="a4-preview-frame" title="A4 竣工验收单全屏预览画布"></iframe>
+    </div>
+  </div>
+
+  <!-- 全局快捷命令面板（Ctrl+K） -->
+  <div class="modal-backdrop hidden" id="cmdPaletteModal" role="dialog" aria-modal="true" aria-label="全局快捷命令面板">
+    <div class="cmd-palette-panel">
+      <div class="cmd-palette-head">
+        <input type="text" id="cmdPaletteInput" class="cmd-palette-input" placeholder="输入关键字搜索：视图切换、主题、快捷片段或 8 大厂商常用命令..." autocomplete="off" />
+      </div>
+      <div class="cmd-palette-list" id="cmdPaletteList"></div>
+      <div class="cmd-palette-foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+        <span><kbd>Enter</kbd> 执行 / 复制命令</span>
+        <span><kbd>Esc</kbd> 关闭</span>
+      </div>
     </div>
   </div>
 

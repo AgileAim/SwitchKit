@@ -80,12 +80,43 @@ impl Default for AiProfile {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateSettings {
+    #[serde(default = "default_update_source")]
+    pub source: String,
+    #[serde(default, alias = "customMirrorPrefix")]
+    pub custom_mirror_prefix: String,
+}
+
+fn default_update_source() -> String {
+    "auto".to_string()
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        Self {
+            source: default_update_source(),
+            custom_mirror_prefix: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct UpdateSettingsRequest {
+    #[serde(default, deserialize_with = "de_opt_text")]
+    pub source: Option<String>,
+    #[serde(default, alias = "customMirrorPrefix", deserialize_with = "de_opt_text")]
+    pub custom_mirror_prefix: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AiConfigStore {
     #[serde(default)]
     pub active_profile: String,
     #[serde(default)]
     pub profiles: Vec<AiProfile>,
+    #[serde(default)]
+    pub update: UpdateSettings,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1987,86 +2018,235 @@ pub fn is_newer_version(latest: &str, current: &str) -> bool {
     false
 }
 
-fn update_offline_response(current: &str) -> Value {
+const GITHUB_RELEASES_API: &str =
+    "https://api.github.com/repos/AgileAim/SwitchKit/releases/latest";
+
+fn normalize_update_source(raw: Option<&str>) -> String {
+    match raw.unwrap_or("").trim().to_ascii_lowercase().as_str() {
+        "github" => "github".to_string(),
+        "custom" => "custom".to_string(),
+        _ => "auto".to_string(),
+    }
+}
+
+pub fn get_update_settings(data_dir: &Path) -> Value {
+    let exists = paths::config_toml_path(data_dir).is_file();
+    let store = load_store(data_dir);
+    let source = normalize_update_source(Some(&store.update.source));
+    json!({
+        "ok": true,
+        "source": source,
+        "custom_mirror_prefix": store.update.custom_mirror_prefix,
+        "config_exists": exists
+    })
+}
+
+pub fn save_update_settings(data_dir: &Path, req: &UpdateSettingsRequest) -> Result<Value, String> {
+    let mut store = load_store(data_dir);
+    let source = match req.source.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(s) => {
+            let low = s.to_ascii_lowercase();
+            if !matches!(low.as_str(), "auto" | "github" | "custom") {
+                return Err("不支持的更新源类型（仅支持 auto / github / custom）".to_string());
+            }
+            low
+        }
+        None => normalize_update_source(Some(&store.update.source)),
+    };
+    let mirror = match req.custom_mirror_prefix.as_deref() {
+        Some(m) => {
+            let trimmed = m.trim().to_string();
+            if !trimmed.is_empty()
+                && !trimmed.starts_with("https://")
+                && !trimmed.starts_with("http://")
+            {
+                return Err("自定义加速前缀必须以 https:// 或 http:// 开头".to_string());
+            }
+            trimmed
+        }
+        None => store.update.custom_mirror_prefix.clone(),
+    };
+
+    store.update = UpdateSettings {
+        source: source.clone(),
+        custom_mirror_prefix: mirror.clone(),
+    };
+    save_store(data_dir, &store)?;
+    Ok(json!({
+        "ok": true,
+        "source": source,
+        "custom_mirror_prefix": mirror,
+        "config_exists": true
+    }))
+}
+
+fn format_mirror_url(prefix: &str, target: &str) -> String {
+    let p = prefix.trim().trim_end_matches('/');
+    format!("{p}/{target}")
+}
+
+pub fn build_update_candidates(settings: &UpdateSettings) -> Vec<(String, String)> {
+    let mode = normalize_update_source(Some(&settings.source));
+    let custom = settings.custom_mirror_prefix.trim();
+    let custom_valid = !custom.is_empty()
+        && (custom.starts_with("https://") || custom.starts_with("http://"));
+
+    match mode.as_str() {
+        "github" => vec![("github_direct".to_string(), GITHUB_RELEASES_API.to_string())],
+        "custom" => {
+            if custom_valid {
+                vec![(
+                    "custom_mirror".to_string(),
+                    format_mirror_url(custom, GITHUB_RELEASES_API),
+                )]
+            } else {
+                vec![("github_direct".to_string(), GITHUB_RELEASES_API.to_string())]
+            }
+        }
+        _ => {
+            let mut list = Vec::new();
+            if custom_valid {
+                list.push((
+                    "custom_mirror".to_string(),
+                    format_mirror_url(custom, GITHUB_RELEASES_API),
+                ));
+            }
+            list.push((
+                "mirror_ghproxy".to_string(),
+                format_mirror_url("https://gh-proxy.com", GITHUB_RELEASES_API),
+            ));
+            list.push((
+                "mirror_ghfast".to_string(),
+                format_mirror_url("https://ghfast.top", GITHUB_RELEASES_API),
+            ));
+            list.push(("github_direct".to_string(), GITHUB_RELEASES_API.to_string()));
+            list
+        }
+    }
+}
+
+fn update_offline_response(current: &str, tried_sources: Vec<String>) -> Value {
     json!({
         "ok": true,
         "has_update": false,
         "offline": true,
         "current_version": current,
         "repo_url": REPO_URL,
-        "message": "离线或暂无公开 Release，本地全部功能正常可用"
+        "tried_sources": tried_sources,
+        "message": "当前处于离线或网络受限环境，未能连接更新源，本地全部功能正常可用"
     })
 }
 
-/// GitHub Releases 只读检查更新（4 秒超时，断网/超时/404 静默降级为离线响应）。
-pub async fn check_update() -> Value {
+fn build_update_client(timeout_secs: u64, url: &str) -> Result<reqwest::Client, String> {
+    let mut builder = reqwest::Client::builder()
+        .timeout(Duration::from_secs(timeout_secs))
+        .connect_timeout(Duration::from_secs(timeout_secs))
+        .user_agent("SwitchKit-Update-Check");
+    let lower = url.to_ascii_lowercase();
+    if lower.starts_with("http://127.0.0.1")
+        || lower.starts_with("http://localhost")
+        || lower.starts_with("http://[::1]")
+    {
+        builder = builder.no_proxy();
+    }
+    builder.build().map_err(|e| e.to_string())
+}
+
+pub async fn check_update_from_candidates(
+    current: &str,
+    candidates: &[(String, String)],
+    timeout_secs: u64,
+) -> Value {
+    let mut tried = Vec::new();
+    for (source_id, url) in candidates {
+        tried.push(source_id.clone());
+        let Ok(client) = build_update_client(timeout_secs, url) else {
+            continue;
+        };
+        let Ok(resp) = client
+            .get(url)
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+            .send()
+            .await
+        else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(body) = resp.text().await else {
+            continue;
+        };
+        let Ok(parsed) = serde_json::from_str::<Value>(&body) else {
+            continue;
+        };
+        let v = if let Some(arr) = parsed.as_array() {
+            match arr.first() {
+                Some(first) => first,
+                None => continue,
+            }
+        } else {
+            &parsed
+        };
+        let tag = v
+            .get("tag_name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        if tag.is_empty() {
+            continue;
+        }
+        let has_update = is_newer_version(tag, current);
+        let release_url = v
+            .get("html_url")
+            .and_then(Value::as_str)
+            .unwrap_or(REPO_URL);
+        let release_name = v
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(tag);
+        let published_at = v.get("published_at").and_then(Value::as_str);
+        let message = if has_update {
+            format!("发现新版本 {tag}，当前版本 {current}")
+        } else {
+            format!("当前已是最新版本（{current}）")
+        };
+        return json!({
+            "ok": true,
+            "has_update": has_update,
+            "offline": false,
+            "current_version": current,
+            "latest_version": tag,
+            "latest_name": release_name,
+            "release_url": release_url,
+            "published_at": published_at,
+            "repo_url": REPO_URL,
+            "source_used": source_id,
+            "tried_sources": tried,
+            "message": message
+        });
+    }
+    update_offline_response(current, tried)
+}
+
+/// 多源顺序兜底只读检查更新（默认国内加速优先 + GitHub 直连兜底，单源 3 秒短超时）。
+pub async fn check_update(
+    data_dir: &Path,
+    override_source: Option<&str>,
+    override_mirror: Option<&str>,
+) -> Value {
     let current = env!("CARGO_PKG_VERSION").to_string();
-    let client = match reqwest::Client::builder()
-        .timeout(Duration::from_secs(4))
-        .connect_timeout(Duration::from_secs(4))
-        .user_agent("SwitchKit-Update-Check")
-        .build()
-    {
-        Ok(c) => c,
-        Err(_) => return update_offline_response(&current),
-    };
-    let api = "https://api.github.com/repos/AgileAim/SwitchKit/releases/latest";
-    let resp = match client
-        .get(api)
-        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
-        .send()
-        .await
-    {
-        Ok(r) => r,
-        Err(_) => return update_offline_response(&current),
-    };
-    if !resp.status().is_success() {
-        return update_offline_response(&current);
+    let mut settings = load_store(data_dir).update;
+    if let Some(src) = override_source.map(str::trim).filter(|s| !s.is_empty()) {
+        settings.source = normalize_update_source(Some(src));
     }
-    let body = match resp.text().await {
-        Ok(t) => t,
-        Err(_) => return update_offline_response(&current),
-    };
-    let Ok(v) = serde_json::from_str::<Value>(&body) else {
-        return update_offline_response(&current);
-    };
-    let tag = v
-        .get("tag_name")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .unwrap_or("");
-    if tag.is_empty() {
-        return update_offline_response(&current);
+    if let Some(mirror) = override_mirror {
+        settings.custom_mirror_prefix = mirror.trim().to_string();
     }
-    let has_update = is_newer_version(tag, &current);
-    let release_url = v
-        .get("html_url")
-        .and_then(Value::as_str)
-        .unwrap_or(REPO_URL);
-    let release_name = v
-        .get("name")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or(tag);
-    let published_at = v.get("published_at").and_then(Value::as_str);
-    let message = if has_update {
-        format!("发现新版本 {tag}，当前版本 {current}")
-    } else {
-        format!("当前已是最新版本（{current}）")
-    };
-    json!({
-        "ok": true,
-        "has_update": has_update,
-        "offline": false,
-        "current_version": current,
-        "latest_version": tag,
-        "latest_name": release_name,
-        "release_url": release_url,
-        "published_at": published_at,
-        "repo_url": REPO_URL,
-        "message": message
-    })
+    let candidates = build_update_candidates(&settings);
+    check_update_from_candidates(&current, &candidates, 3).await
 }
 
 #[cfg(test)]
@@ -2847,16 +3027,101 @@ mod tests {
         assert!(!is_newer_version("nightly", "0.1.0"));
         assert!(is_newer_version("0.2.0-beta.1", "0.1.0"));
 
-        let offline = update_offline_response("0.1.0");
+        let offline = update_offline_response("0.1.0", vec!["mirror_ghproxy".into()]);
         assert_eq!(offline["ok"], true);
         assert_eq!(offline["has_update"], false);
         assert_eq!(offline["offline"], true);
         assert_eq!(offline["current_version"], "0.1.0");
         assert_eq!(offline["repo_url"], REPO_URL);
-        assert_eq!(
-            offline["message"],
-            "离线或暂无公开 Release，本地全部功能正常可用"
+        assert!(offline["message"].as_str().unwrap_or("").contains("离线"));
+    }
+
+    #[tokio::test]
+    async fn update_check_multi_source_fallback_and_offline_degrade() {
+        use axum::routing::get;
+
+        async fn bad_mirror() -> (StatusCode, String) {
+            (StatusCode::BAD_GATEWAY, "mirror down".to_string())
+        }
+        async fn ok_release() -> Json<Value> {
+            Json(json!({
+                "tag_name": "v2.2.0",
+                "name": "SwitchKit v2.2.0",
+                "html_url": "https://github.com/AgileAim/SwitchKit/releases/tag/v2.2.0",
+                "published_at": "2027-02-01T00:00:00Z"
+            }))
+        }
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind update mock");
+        let addr = listener.local_addr().expect("addr");
+        let app = Router::new()
+            .route("/fail", get(bad_mirror))
+            .route("/ok", get(ok_release));
+        let handle = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let candidates = vec![
+            ("mirror_1".to_string(), format!("http://{addr}/fail")),
+            ("mirror_2".to_string(), format!("http://{addr}/ok")),
+        ];
+        let res = check_update_from_candidates("2.0.0", &candidates, 2).await;
+        assert_eq!(res["ok"], true);
+        assert_eq!(res["offline"], false);
+        assert_eq!(res["has_update"], true);
+        assert_eq!(res["latest_version"], "v2.2.0");
+        assert_eq!(res["source_used"], "mirror_2");
+        assert_eq!(res["tried_sources"], json!(["mirror_1", "mirror_2"]));
+
+        // 全失败时静默降级为离线
+        let bad_only = vec![("mirror_1".to_string(), format!("http://{addr}/fail"))];
+        let off = check_update_from_candidates("2.0.0", &bad_only, 2).await;
+        assert_eq!(off["ok"], true);
+        assert_eq!(off["offline"], true);
+        assert_eq!(off["has_update"], false);
+
+        // 验证保存更新源保留已有 AI 配置且不泄露密钥
+        let dir = temp_dir("update_settings");
+        apply_settings(
+            &dir,
+            &SettingsAiRequest {
+                action: Some("upsert".into()),
+                active_profile: Some("p1".into()),
+                profile: Some(input_full("p1", "https://example.invalid/v1", "m1", Some(DUMMY_KEY))),
+                profiles: None,
+            },
+        )
+        .expect("save profile");
+        let saved = save_update_settings(
+            &dir,
+            &UpdateSettingsRequest {
+                source: Some("custom".into()),
+                custom_mirror_prefix: Some("https://mirror.example.com/".into()),
+            },
+        )
+        .expect("save update settings");
+        assert_eq!(saved["source"], "custom");
+        assert_eq!(saved["custom_mirror_prefix"], "https://mirror.example.com/");
+        let after = get_settings(&dir);
+        assert_eq!(after.profiles.len(), 1);
+        assert!(after.profiles[0].has_key);
+        let cands = build_update_candidates(&load_store(&dir).update);
+        assert_eq!(cands[0].0, "custom_mirror");
+        assert!(cands[0].1.starts_with("https://mirror.example.com/https://api.github.com/"));
+
+        let bad_prefix = save_update_settings(
+            &dir,
+            &UpdateSettingsRequest {
+                source: Some("custom".into()),
+                custom_mirror_prefix: Some("ftp://invalid".into()),
+            },
         );
+        assert!(bad_prefix.is_err());
+
+        handle.abort();
+        let _ = fs::remove_dir_all(&dir);
     }
 
     struct RecordingTransport {
