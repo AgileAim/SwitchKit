@@ -1,4 +1,4 @@
-/* SwitchKit v2 — 阶段 3 全功能前端控制逻辑（零外链、零硬编码密钥、三态系统主题） */
+/* SwitchKit — 前端界面控制逻辑 */
 
 const state = {
   vendors: [],
@@ -125,8 +125,13 @@ function refreshConnSummaryPill() {
     txt.textContent = `SSH · ${h}`;
   } else {
     const sc = document.getElementById("mockScenarioSelect").value;
+    const scLabels = {
+      huawei_two_phase: "华为两阶段",
+      cisco_missing_activation: "思科未生效",
+      unknown_cold_switch: "冷门工业机",
+    };
     dot.className = "dot dot-mock";
-    txt.textContent = `离线 Mock · ${sc}`;
+    txt.textContent = `离线演示 · ${scLabels[sc] || sc}`;
   }
 }
 
@@ -144,7 +149,7 @@ function setTransportKind(kind) {
 /* ==================== 3. 健康状态与 8 品牌方言 ==================== */
 async function loadHealth() {
   const h = await api("/api/health");
-  document.getElementById("modeBadge").textContent = h.mode === "desktop" ? "桌面壳模式" : "浏览器模式";
+  document.getElementById("modeBadge").textContent = h.mode === "desktop" ? "桌面模式" : "浏览器模式";
   document.getElementById("railVersion").textContent = h.version ? `v${h.version}` : "v2.0";
   document.getElementById("railPlansCount").textContent = String(h.plans_count ?? 0);
   document.getElementById("railVendorsCount").textContent = String(h.vendors_count ?? 0);
@@ -452,7 +457,7 @@ async function runProbe() {
 
 async function runDiscover(overrideExtraCmds = null) {
   const box = document.getElementById("discoverOutputArea");
-  box.innerHTML = `<span class="muted">正在执行只读摸底（全部命令经双闸只读硬护栏校验）...</span>`;
+  box.innerHTML = `<span class="muted">正在执行只读设备摸底...</span>`;
   const rawExtra =
     overrideExtraCmds !== null ? overrideExtraCmds : document.getElementById("discoverExtraCmds").value;
   const extra_readonly_cmds = rawExtra
@@ -473,11 +478,11 @@ async function runDiscover(overrideExtraCmds = null) {
   if (!res.ok) {
     box.innerHTML = `
       <div class="finding-row critical">
-        <strong>${res.blocked ? "只读硬护栏已精准拦截危险/写命令" : "只读摸底未完成"}</strong>
+        <strong>${res.blocked ? "安全保护：已拦截非只读命令" : "只读摸底未完成"}</strong>
         <div class="mt-6 mono">${esc(res.error || res.block_reason || "未知错误")}</div>
       </div>
     `;
-    toast(res.error || "命令已被只读硬护栏拦截", true);
+    toast(res.error || "已拦截非只读命令", true);
     return;
   }
 
@@ -506,7 +511,7 @@ async function runDiscover(overrideExtraCmds = null) {
       <div class="subcard"><span class="muted">版本摘要</span><div>${esc(res.version_summary || "-")}</div></div>
     </div>
     <div class="subcard">
-      <strong>只读探测回显明细（共 ${(res.steps || []).length} 步${sanitize ? " · 已自动脱敏" : ""}）</strong>
+      <strong>只读探测回显明细（共 ${(res.steps || []).length} 步${sanitize ? " · 已隐藏敏感信息" : ""}）</strong>
       ${stepsHtml || "<div class='muted mt-6'>无步骤输出</div>"}
     </div>
   `;
@@ -681,7 +686,7 @@ async function runApply(dry_run) {
   const vendor_id = document.getElementById("applyVendorSelect").value || "huawei_vrp";
   const auto_activate = document.getElementById("applyAutoActivateCheck").checked;
   const vbox = document.getElementById("verifyReportBox");
-  vbox.innerHTML = `<span class="muted">正在执行${dry_run ? "只读预演" : "配置下发与 after.cfg 生效核验"}...</span>`;
+  vbox.innerHTML = `<span class="muted">正在执行${dry_run ? "预演检查" : "配置下发与生效核验"}...</span>`;
 
   const res = await api("/api/apply", {
     method: "POST",
@@ -713,7 +718,7 @@ async function runApply(dry_run) {
       (s) => `
       <div class="finding-row warn">
         <div class="slot-top">
-          <strong>[外置规则提醒 · ${esc(s.scope_or_stage)}] ${esc((s.suggested_commands || []).join(" / "))}</strong>
+          <strong>[生效规则提醒 · ${esc(s.scope_or_stage)}] ${esc((s.suggested_commands || []).join(" / "))}</strong>
           <button class="btn btn-xs" data-append-cmd="${esc((s.suggested_commands || [])[0] || "")}">追加到命令框</button>
         </div>
         <div>${esc(s.reason)} ${s.auto_executed ? "（已自动补发）" : "（待人工确认）"}</div>
@@ -736,7 +741,7 @@ async function runApply(dry_run) {
   vbox.innerHTML = `
     <div class="row-gap mb-10">
       <span class="tag ${dry_run ? "" : vr.all_effective ? "tag-ok" : "tag-crit"}">
-        ${dry_run ? "Dry Run 预演完成" : vr.all_effective ? "全部预期配置已确认生效" : `检出 ${missing.length} 项配置未生效`}
+        ${dry_run ? "预演检查完成" : vr.all_effective ? "全部预期配置已确认生效" : `检出 ${missing.length} 项配置未生效`}
       </span>
       ${vr.prompt_uncommitted ? `<span class="tag tag-warn">提示符含未提交标记 [*...]</span>` : ""}
       <span class="muted">已生效 ${effective.length} 项 · 建议动作 ${suggs.length} 项</span>
@@ -745,7 +750,7 @@ async function runApply(dry_run) {
     ${suggHtml}
     ${
       effective.length
-        ? `<div class="subcard mt-10"><strong>已在 after.cfg 确认生效条目：</strong><div class="mt-6 mono">${effective.map((c) => `<code>${esc(c)}</code>`).join(" ")}</div></div>`
+        ? `<div class="subcard mt-10"><strong>已确认生效的配置项：</strong><div class="mt-6 mono">${effective.map((c) => `<code>${esc(c)}</code>`).join(" ")}</div></div>`
         : ""
     }
   `;
@@ -800,7 +805,7 @@ async function exportHandoverZip() {
   toast(`竣工交付包已生成：${res.file_name}`);
 }
 
-/* ==================== 8. 视图 5：多配置 BYOK AI 设置、诊断、翻译与脱敏反馈 ==================== */
+/* ==================== 8. 视图 5：AI 助手、模型设置、诊断翻译与脱敏反馈 ==================== */
 function fillAiFormFromProfile(p, isPreset = false) {
   state.editingProfileId = isPreset ? null : p.id;
   document.getElementById("aiIdInput").value = p.id || "";
@@ -811,27 +816,27 @@ function fillAiFormFromProfile(p, isPreset = false) {
   document.getElementById("aiTimeoutInput").value = p.timeout_sec ?? 30;
   document.getElementById("aiAllowEmptyKeyCheck").checked = !!p.allow_empty_key;
   document.getElementById("aiClearKeyCheck").checked = false;
-  // API Key 输入框永远置空，绝不回填任何明文或伪密钥
+  // API Key 输入框保持空白，避免明文回显
   document.getElementById("aiKeyInput").value = "";
 
   const badge = document.getElementById("aiKeyMaskBadge");
   if (!isPreset && p.has_key) {
     badge.className = "tag tag-ok";
-    badge.textContent = `已存本地密钥 (${p.key_masked})`;
+    badge.textContent = `已保存密钥 (${p.key_masked})`;
   } else if (p.allow_empty_key) {
     badge.className = "tag tag-ok";
     badge.textContent = "本地免密钥模式";
   } else {
     badge.className = "tag";
-    badge.textContent = "未配密钥（离线基础功能可用）";
+    badge.textContent = "未配置密钥（本地功能照常可用）";
   }
 }
 
 function renderAiSettings() {
   const s = state.aiSettings;
   document.getElementById("aiConfigStatusHint").textContent = s.config_exists
-    ? `已读取本地 config.toml · 当前激活：${s.active_profile || "-"}`
-    : "尚未创建 config.toml（未保存前零文件写入；离线基础功能照常可用）";
+    ? `当前激活模型：${s.active_profile || "-"}`
+    : "尚未配置 AI 接口（未配置时本地功能照常可用）";
 
   const chips = document.getElementById("aiPresetChips");
   chips.innerHTML = (s.presets || [])
@@ -843,7 +848,7 @@ function renderAiSettings() {
       if (!pr) return;
       const existing = (s.profiles || []).find((x) => x.id === pr.id);
       fillAiFormFromProfile(existing || pr, !existing);
-      toast(`已载入「${pr.name}」公开接口预设，API Key 请自行按需填写`);
+      toast(`已填入「${pr.name}」预设，请按需填写 API Key`);
     });
   });
 
@@ -935,7 +940,7 @@ async function saveAiProfile() {
   }
   state.aiSettings = res;
   renderAiSettings();
-  toast(`已保存配置「${profile.name}」至本地 config.toml 并设为激活`);
+  toast(`已保存并启用「${profile.name}」`);
 }
 
 async function testAiConnection() {
@@ -985,7 +990,7 @@ async function deleteAiProfile() {
 
 async function runAiDiagnose() {
   const box = document.getElementById("diagResultBox");
-  box.innerHTML = `<span class="muted">正在脱敏并请求 AI 副驾诊断...</span>`;
+  box.innerHTML = `<span class="muted">正在分析设备回显...</span>`;
   const res = await api("/api/ai/diagnose", {
     method: "POST",
     body: JSON.stringify({
@@ -1021,7 +1026,7 @@ async function runAiDiagnose() {
 
 async function runAiTranslate() {
   const box = document.getElementById("transResultBox");
-  box.innerHTML = `<span class="muted">正在脱敏密钥并执行跨品牌配置翻译...</span>`;
+  box.innerHTML = `<span class="muted">正在转换目标品牌配置...</span>`;
   const res = await api("/api/ai/translate", {
     method: "POST",
     body: JSON.stringify({
@@ -1065,26 +1070,26 @@ async function exportFeedbackZip() {
   box.innerHTML = `
     <div class="finding-row">
       <div class="slot-top">
-        <span>已生成全脱敏反馈包：<code>${esc(res.file_name)}</code> (${res.size_bytes} bytes)</span>
+        <span>已生成脱敏诊断包：<code>${esc(res.file_name)}</code> (${res.size_bytes} bytes)</span>
         <a class="btn btn-primary btn-xs" href="${esc(res.download_url)}" download="${esc(res.file_name)}">下载脱敏 ZIP</a>
       </div>
     </div>
   `;
-  toast(`脱敏反馈包已生成：${res.file_name}`);
+  toast(`脱敏诊断包已生成：${res.file_name}`);
 }
 
 async function checkGithubUpdate() {
   const banner = document.getElementById("updateCheckBanner");
   banner.classList.remove("hidden");
-  banner.innerHTML = `<span class="muted">正在只读查询 AgileAim/SwitchKit GitHub Releases...</span>`;
+  banner.innerHTML = `<span class="muted">正在检查新版本...</span>`;
   const res = await api("/api/update/check");
   banner.innerHTML = `
     <div class="slot-top">
       <div>
-        <strong>当前版本：v${esc(res.current_version || "0.1.0")}</strong>
+        <strong>当前版本：v${esc(res.current_version || "2.0.0")}</strong>
         <span class="ml-8">${esc(res.message || "")}</span>
       </div>
-      <span class="tag ${res.has_update ? "tag-warn" : "tag-ok"}">${res.has_update ? `发现新版本 ${esc(res.latest_version)}` : res.offline ? "离线/无远端变更" : "已是最新"}</span>
+      <span class="tag ${res.has_update ? "tag-warn" : "tag-ok"}">${res.has_update ? `发现新版本 ${esc(res.latest_version)}` : res.offline ? "当前离线或暂无新版" : "已是最新"}</span>
     </div>
   `;
 }
@@ -1271,7 +1276,7 @@ function bindEvents() {
   });
   document.getElementById("quickMockToggleBtn").addEventListener("click", () => {
     setTransportKind("mock");
-    toast("已切换至离线 Mock 模拟机模式");
+    toast("已切换至离线演示模式");
   });
   document.getElementById("refreshPortsBtn").addEventListener("click", loadSerialPorts);
   document.getElementById("runProbeBtn").addEventListener("click", runProbe);
@@ -1337,7 +1342,7 @@ function bindEvents() {
       document.getElementById("diagEchoInput").value = echoes;
     }
     switchView("ai");
-    toast("已将未生效回显与核验上下文带入 AI 副驾诊断面板");
+    toast("已将设备回显带入 AI 诊断面板");
   });
 
   // AI 副驾与设置事件
