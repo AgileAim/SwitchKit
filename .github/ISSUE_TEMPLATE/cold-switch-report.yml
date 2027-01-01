@@ -1,0 +1,79 @@
+name: 冷门交换机适配反馈
+description: 提交冷门品牌/型号交换机适配线索、未生效提示特征或脱敏反馈包 ZIP
+title: "[冷门机适配] "
+labels: ["vendor-support", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢帮助完善 SwitchKit 多品牌规则库！
+        建议先在软件内运行「连接与摸底」→ 前往「AI 助手与设置」底部导出「**脱敏反馈包 (ZIP)**」，再直接拖拽附件到下方。
+
+  - type: input
+    id: vendor_name
+    attributes:
+      label: 品牌 / 厂商名称
+      description: 如：迈普、迪普、烽火、某工业导轨交换机等
+      placeholder: 例如：迈普 (Maipu)
+    validations:
+      required: true
+
+  - type: input
+    id: model_and_version
+    attributes:
+      label: 型号与系统版本
+      description: 请填写设备型号及软件版本（切勿填写序列号 SN）
+      placeholder: 例如：MP-S4320-28P / VRP 8.x
+    validations:
+      required: true
+
+  - type: dropdown
+    id: connection_mode
+    attributes:
+      label: 连接方式
+      options:
+        - 串口 Console (RS232 / USB-TTL)
+        - SSH
+        - 两者皆有
+        - 其他
+    validations:
+      required: true
+
+  - type: dropdown
+    id: report_type
+    attributes:
+      label: 反馈类型
+      options:
+        - 新增品牌/机型命令方言（vendors/*.json）
+        - 某子视图需额外提交/激活/确认命令才生效
+        - 提示符或翻页特征（--More--）未识别
+        - 只读体检命令语法不兼容
+        - 其他问题
+    validations:
+      required: true
+
+  - type: textarea
+    id: sanitized_echo
+    attributes:
+      label: 脱敏反馈包附件或 ? / help 回显摘要
+      description: 可直接将导出的「脱敏反馈包 ZIP」拖入此处，或粘贴已脱敏的 `?` / `help` / 版本与报错回显
+      placeholder: "请粘贴脱敏后的命令行回显，或拖拽上传脱敏反馈包 ZIP..."
+    validations:
+      required: false
+
+  - type: textarea
+    id: expected_behavior
+    attributes:
+      label: 预期生效步骤 / 补充说明
+      description: 如果您已经知道该型号的提交、应用、保存或查询语法，欢迎补充
+      placeholder: "例如：进入 ACL 视图修改后需要执行 apply 或 confirm 才会生效..."
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirm_sanitized
+    attributes:
+      label: 安全与脱敏确认
+      options:
+        - label: 我已确认上传内容和文本已经脱敏，不包含真实密码、团体字、管理 IP、序列号 SN 或任何 API Key
+          required: true

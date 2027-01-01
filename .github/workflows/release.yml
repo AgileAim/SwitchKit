@@ -1,0 +1,197 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag (optional, e.g. v2.0.0; defaults to Cargo.toml version)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  release:
+    name: Build Portable ZIP + NSIS Installer & Publish Release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo dependencies and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve release version and tag
+        id: meta
+        run: |
+          $ErrorActionPreference = "Stop"
+          $rawInput = "${{ github.event.inputs.version }}"
+          if ($githubRef = "${{ github.ref_type }}"; $githubRef -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          } elseif (-not [string]::IsNullOrWhiteSpace($rawInput)) {
+            $tag = $rawInput.Trim()
+            if (-not $tag.StartsWith("v")) { $tag = "v$tag" }
+          } else {
+            $cargoText = Get-Content -LiteralPath "src-tauri/Cargo.toml" -Raw -Encoding UTF8
+            $m = [regex]::Match($cargoText, '(?m)^version\s*=\s*"([^"]+)"')
+            if (-not $m.Success) { throw "Cannot detect version from src-tauri/Cargo.toml" }
+            $tag = "v$($m.Groups[1].Value)"
+          }
+          $semver = $tag.TrimStart("v", "V")
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "semver=$semver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved release tag=$tag semver=$semver"
+
+      - name: Run pre-build zero-secret gate scan
+        run: python scripts/secret_scan.py
+
+      - name: Check frontend JavaScript syntax
+        run: node --check frontend/app.js
+
+      - name: Run Rust unit and integration tests
+        run: cargo test --locked
+
+      - name: Refresh third-party Rust licenses manifest
+        run: python scripts/gen_third_party_licenses.py
+
+      - name: Build release binary and assemble clean portable ZIP
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ steps.meta.outputs.tag }}"
+          cargo build --release --locked
+
+          $exePath = if (Test-Path "target/release/switchkit.exe") {
+            "target/release/switchkit.exe"
+          } elseif (Test-Path "src-tauri/target/release/switchkit.exe") {
+            "src-tauri/target/release/switchkit.exe"
+          } else {
+            throw "Release switchkit.exe not found!"
+          }
+
+          $stage = "release-staging/portable"
+          $artifacts = "release-artifacts"
+          if (Test-Path "release-staging") { Remove-Item -Recurse -Force "release-staging" }
+          if (Test-Path $artifacts) { Remove-Item -Recurse -Force $artifacts }
+          New-Item -ItemType Directory -Force -Path "$stage/vendors", "$stage/plans", $artifacts | Out-Null
+
+          Copy-Item -LiteralPath $exePath -Destination "$stage/switchkit.exe" -Force
+          Copy-Item -Path "vendors/*.json" -Destination "$stage/vendors/" -Force
+          Copy-Item -LiteralPath "plans/plan.example.json" -Destination "$stage/plans/plan.example.json" -Force
+          Copy-Item -LiteralPath "config.toml.example" -Destination "$stage/config.toml.example" -Force
+          Copy-Item -LiteralPath "LICENSE" -Destination "$stage/LICENSE" -Force
+          Copy-Item -LiteralPath "THIRD_PARTY_LICENSES.txt" -Destination "$stage/THIRD_PARTY_LICENSES.txt" -Force
+          Copy-Item -LiteralPath "README.md" -Destination "$stage/README.md" -Force
+
+          # Hard-exclude secret files if they ever existed locally
+          foreach ($bad in @("config.toml", ".env")) {
+            if (Test-Path "$stage/$bad") { throw "Forbidden file detected in portable staging: $bad" }
+          }
+          $badKeys = Get-ChildItem -Path $stage -Recurse -Filter "*.key" -ErrorAction SilentlyContinue
+          if ($badKeys) { throw "Forbidden *.key file detected in portable staging" }
+
+          # Zero-secret gate scan on staged portable directory (fail aborts release)
+          python scripts/secret_scan.py --check-dir $stage
+
+          $zipPath = "$artifacts/SwitchKit-$tag-windows-x64-portable.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zipPath -CompressionLevel Optimal -Force
+          Write-Host "Built portable ZIP: $zipPath"
+
+      - name: Build native NSIS installer (SwitchKit-Setup.exe)
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ steps.meta.outputs.tag }}"
+          npx --yes @tauri-apps/cli@2 build --bundles nsis --ci
+
+          $searchDirs = @("target/release/bundle/nsis", "src-tauri/target/release/bundle/nsis")
+          $setupExe = $null
+          foreach ($d in $searchDirs) {
+            if (Test-Path $d) {
+              $found = Get-ChildItem -Path $d -Filter "*-setup.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+              if ($found) { $setupExe = $found; break }
+            }
+          }
+          if (-not $setupExe) { throw "NSIS setup executable was not produced!" }
+
+          $dest = "release-artifacts/SwitchKit-$tag-windows-x64-Setup.exe"
+          Copy-Item -LiteralPath $setupExe.FullName -Destination $dest -Force
+          Write-Host "Built NSIS installer: $dest (source: $($setupExe.FullName))"
+
+          # Final zero-secret gate scan on release artifacts directory
+          python scripts/secret_scan.py --check-dir release-artifacts
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $files = @(
+            "release-artifacts/SwitchKit-$tag-windows-x64-portable.zip",
+            "release-artifacts/SwitchKit-$tag-windows-x64-Setup.exe"
+          )
+          $lines = @()
+          foreach ($f in $files) {
+            $h = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant()
+            $name = Split-Path -Leaf $f
+            $lines += "$h  $name"
+          }
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllLines((Resolve-Path "release-artifacts").Path + "\SHA256SUMS.txt", $lines, $utf8NoBom)
+          Get-Content -LiteralPath "release-artifacts/SHA256SUMS.txt"
+
+      - name: Create GitHub Release and upload artifacts
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: SwitchKit ${{ steps.meta.outputs.tag }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            release-artifacts/SwitchKit-${{ steps.meta.outputs.tag }}-windows-x64-portable.zip
+            release-artifacts/SwitchKit-${{ steps.meta.outputs.tag }}-windows-x64-Setup.exe
+            release-artifacts/SHA256SUMS.txt
+          body: |
+            ## 下载与安装（双格式）
+
+            - **绿色便携版 ZIP**：`SwitchKit-${{ steps.meta.outputs.tag }}-windows-x64-portable.zip`
+              解压到 U 盘或任意本地目录即可运行，零注册表写入、不留痕 C 盘，适合现场应急调试。
+            - **Windows 安装包（NSIS）**：`SwitchKit-${{ steps.meta.outputs.tag }}-windows-x64-Setup.exe`
+              简体中文/英文双语向导，默认当前用户免提权安装并支持自定义安装路径，带开始菜单快捷方式与标准卸载项。
+
+            > 兼容说明：若现场电脑未安装 WebView2 Runtime，启动后会自动退化为系统默认浏览器模式，全部离线调试、只读体检、防失联预审、配置核验与交付报告功能均可正常使用。
+
+            ## 零内置密钥声明
+
+            - 本次发版的所有产物均不包含 `config.toml`、`.env`、`*.key` 或任何预设 API Key，发版流水线已通过自动密钥门禁扫描（`SECRET_HITS=0`）。
+            - AI 助手功能默认保持未配置离线可用状态，如需启用请在软件「AI 助手与设置」页面自行填写本地密钥。
+
+            ## 文件校验（SHA-256）
+
+            下载 `SHA256SUMS.txt` 后可在 PowerShell 中核对：
+
+            ```powershell
+            Get-FileHash .\SwitchKit-${{ steps.meta.outputs.tag }}-windows-x64-portable.zip -Algorithm SHA256
+            Get-FileHash .\SwitchKit-${{ steps.meta.outputs.tag }}-windows-x64-Setup.exe -Algorithm SHA256
+            ```

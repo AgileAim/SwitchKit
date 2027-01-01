@@ -15,11 +15,16 @@
    - 全分辨率响应式布局重构（`width: 100%; max-width: 1840px; margin: 0 auto` + `clamp()` 自适应边距），适配 1280×720 / 1080p / 2K / 4K UHD；
    - 现代毛玻璃（Glassmorphism）双主题视觉升级（柔和环境氛围光画布、`backdrop-filter: blur(18px) saturate(140%)`、`1px` 顶部微高光描边、高对比代码与 Diff 保护）；
    - 新增独立 **「竣工交付」** 视图（`Alt+6` + 顶栏「一键交付报告」快捷入口）：支持项目名称/甲方单位/施工单位/现场工程师/验收日期/备注记忆、5 项内容勾选、在线 A4 预览与打印/另存 PDF（`POST /api/handover/preview`）、以及一键导出甲方交付包 ZIP（51/51 单测通过，`SECRET_HITS=0`）。
-7. **受控 AI 自动化升级（2027-01-01）**：
+7. **受控 AI 自动化升级（commit `b279154`）**：
    - 新增 `POST /api/ai/plan` 与【方案与槽位】顶部可折叠「AI 辅助生成方案」卡片（含示例需求、规划摘要与「一键填入当前方案」，不自动覆盖磁盘文件或下发）；
    - 新增 `POST /api/ai/investigate` 与【只读一键体检】「AI 自动只读排障」面板（最多 1~5 步受控循环，每条查询命令强制经过 `assert_readonly_cmd()` 双闸硬护栏、回显强制经 `sanitize_output()` 脱敏、建议命令强制 `require_human_confirm: true` 并附 `preflight` 风险等级标注）；
    - 统一封装「一键带入下发区（自动预审）」按钮接入只读排障、故障诊断与跨品牌配置翻译三处结果卡（绝不自动下发）；原有 `POST /api/ai/diagnose` 同步补充 `preflight` 风险标注；
    - 验收：`cargo test` **54/54 通过**、`node --check frontend/app.js` RC=0、`JARGON_HITS=0`、`SECTION_SYMBOL_HITS=0`、Release `switchkit.exe` **7.97 MB**（`8359936` bytes），`dist\portable\` 保持 14 文件纯净且 `SECRET_HITS=0`。
+8. **GitHub Actions CI/发版流水线与开源社区模板（2027-01-01）**：
+   - 补齐 `src-tauri/tauri.conf.json` 的 NSIS 打包配置（`targets: ["nsis"]`、`languages: ["SimpChinese", "English"]`、`displayLanguageSelector: false`、`installMode: "currentUser"`、`webviewInstallMode.type: "skip"` 及白名单 `bundle.resources` 排除 `config.toml`）；
+   - 新增仓库内受控脚本 `scripts/secret_scan.py`（零密钥与禁传文件门禁）与 `scripts/gen_third_party_licenses.py`（543 个 crate 许可证清单生成/校验）；
+   - 新增 `.github/workflows/ci.yml`（PR/Push 自动前端校验、`cargo test --locked` 与零密钥扫描）与 `.github/workflows/release.yml`（`v*` Tag 或手动触发自动产出绿色便携 ZIP、`SwitchKit-<tag>-windows-x64-Setup.exe`、`SHA256SUMS.txt` 并发布 Release，内置前置/暂存/产物三道密钥门禁）；
+   - 新增 `.github/ISSUE_TEMPLATE/cold-switch-report.yml`、`CONTRIBUTING.md`，并更新 `README.md` 双格式下载与贡献指引；放宽 `vendors.rs` 单测为 `>= 8` 便于社区直接 PR 新增品牌 JSON。
 
 ## 卡点 / 说明
 - 无卡点。本机当前未预装 NSIS（`makensis.exe`）与全局 `cargo-tauri` CLI，按 `docs/OVERNIGHT_PLAN.md` 规范不阻塞流程，已产出完整的 `dist\portable\` 绿色便携单 exe 发行包；后续在装有 NSIS 的机器上可直接基于现有 `src-tauri/tauri.conf.json` 生成 `SwitchKit-Setup.exe`。

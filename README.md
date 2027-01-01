@@ -31,6 +31,20 @@
 
 ---
 
+## 下载与安装（双格式）
+
+每次推送 `v*` 版本标签后，GitHub Actions 会自动编译并发布两种 Windows x64 发行包，并附带 `SHA256SUMS.txt` 供校验：
+
+| 发行格式 | 文件名示例 | 适用场景 | 特点 |
+| :--- | :--- | :--- | :--- |
+| **绿色便携版 ZIP** | `SwitchKit-v2.0.0-windows-x64-portable.zip` | U 盘随身携带、现场临时电脑 | 解压即用、零注册表写入、数据全部留在同级目录 |
+| **NSIS 安装包** | `SwitchKit-v2.0.0-windows-x64-Setup.exe` | 个人固定笔记本、长期办公机 | 简中/英文向导、默认当前用户免提权安装、支持自定义路径与标准卸载 |
+
+- 两个版本均**内置零密钥**，不包含 `config.toml` 或任何 API Key；
+- 若目标机器未安装 WebView2 Runtime，启动后会自动切换为系统默认浏览器模式，离线调试功能完整可用。
+
+---
+
 ## 快速上手（双模式运行）
 
 ### 便携绿色版目录结构
@@ -77,9 +91,9 @@ SwitchKit/
 
 ## 如何向社区贡献冷门机型方言（`vendors/*.json`）
 
-欢迎通过 Pull Request 或 Issue 补充更多品牌与冷门工业交换机规则：
+不懂 Rust 也可以直接新增或修改 `vendors/*.json` 参与贡献，详见 [CONTRIBUTING.md](./CONTRIBUTING.md)。若暂时不想手写规则，可直接使用仓库中的 [冷门交换机适配反馈表单](./.github/ISSUE_TEMPLATE/cold-switch-report.yml) 提交脱敏线索。
 
-1. **现场采集并自动脱敏**：连接冷门交换机后，在「连接与摸底」运行一次只读摸底，随后在「AI 副驾与设置」底部点击「**生成并下载脱敏反馈包**」——程序会自动调用 `sanitize_output()` 抹除密码、团体字、令牌、IPv4、序列号 SN 与 MAC 地址，仅保留安全的 `?`/`help` 语法特征与未生效回显结构，可直接附在 GitHub Issue 中。
+1. **现场采集并自动脱敏**：连接冷门交换机后，在「连接与摸底」运行一次只读摸底，随后在「AI 助手与设置」底部点击「**生成并下载脱敏诊断包**」——程序会自动抹除密码、团体字、令牌、IPv4、序列号 SN 与 MAC 地址，仅保留安全的 `?`/`help` 语法特征与未生效回显结构，可直接附在 GitHub Issue 中。
 2. **新增品牌 JSON**：参照 `vendors/huawei_vrp.json` 或 `vendors/cisco_ios.json`，在 `vendors/` 下新建 `<vendor_id>.json`：
    - 填写基础只读命令 `commands`、分页抑制与翻页提示符 `paging`；
    - 在 `activation_policy` 中声明该品牌的提交/激活/保存动作（`device_actions`）、子视图补全规则（`view_rules`）、未生效提示特征（`unapplied_signals`）与改后核验命令（`post_apply_verify`）；

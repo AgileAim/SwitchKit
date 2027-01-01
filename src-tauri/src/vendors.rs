@@ -270,7 +270,7 @@ mod tests {
         let dir = repo_vendors_dir();
         let res = load_vendors(&dir);
         assert!(res.errors.is_empty(), "unexpected errors: {:?}", res.errors);
-        assert_eq!(res.vendors.len(), 8, "expected 8 bundled vendor packs");
+        assert!(res.vendors.len() >= 8, "expected at least 8 bundled vendor packs, got {}", res.vendors.len());
 
         let huawei = res
             .vendors
