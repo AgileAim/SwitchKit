@@ -3538,7 +3538,7 @@ async function checkGithubUpdate() {
   banner.innerHTML = `
     <div class="slot-top">
       <div>
-        <strong>当前版本：v${esc(res.current_version || "2.2.1")}</strong>
+        <strong>当前版本：v${esc(res.current_version || "2.3.0")}</strong>
         <span class="ml-8">${esc(res.message || "")}</span>
       </div>
       <div class="row-gap">
