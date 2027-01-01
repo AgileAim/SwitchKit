@@ -9,6 +9,7 @@ const state = {
   lastDiscover: null,
   lastHealthcheck: null,
   lastApply: null,
+  lastHandoverHtml: "",
   aiSettings: { active_profile: "", profiles: [], presets: [], config_exists: false },
   editingProfileId: null,
 };
@@ -75,6 +76,12 @@ function switchView(viewId) {
   document.querySelectorAll(".view-pane").forEach((p) => {
     p.classList.toggle("active", p.id === `view-${viewId}`);
   });
+  if (viewId === "handover") {
+    refreshHandoverReadyStatus();
+    if (!state.lastHandoverHtml) {
+      previewHandoverReport(false);
+    }
+  }
 }
 
 function buildTransportPayload() {
@@ -411,6 +418,7 @@ async function loadPlans(keepActive = true) {
   const res = await api("/api/plans");
   state.slots = res.slots || [];
   renderSlotsStrip();
+  syncHandoverPlanSelect();
   if (keepActive && state.activePlanFile && state.slots.some((s) => s.file === state.activePlanFile)) {
     return;
   }
@@ -601,7 +609,7 @@ async function runHealthcheck() {
     .join("");
 }
 
-/* ==================== 7. 视图 4：防失联预审、三道保险下发、高亮 Diff 与竣工包 ==================== */
+/* ==================== 7. 视图 4：防失联预审、安全下发、高亮 Diff 与交付入口 ==================== */
 function getApplyCommandsList() {
   return document
     .getElementById("applyCommandsEditor")
@@ -775,34 +783,206 @@ async function runApply(dry_run) {
   }
 }
 
-async function exportHandoverZip() {
-  const res = await api("/api/export-handover", {
-    method: "POST",
-    body: JSON.stringify({
-      plan_file: state.activePlanFile || "plans/plan.example.json",
-      before_cfg: state.lastApply?.before_cfg || null,
-      after_cfg: state.lastApply?.after_cfg || null,
-      verify_report: state.lastApply?.verify_report || null,
-      healthcheck_report: state.lastHealthcheck || null,
-      discover_report: state.lastDiscover || null,
-      operator: "现场工程师",
-      notes: "由 SwitchKit v2 生成项目竣工交付包",
-    }),
-  });
-  const box = document.getElementById("handoverResultBox");
-  box.classList.remove("hidden");
-  if (!res.ok) {
-    box.innerHTML = `<div class="finding-row critical">${esc(res.error || "导出竣工包失败")}</div>`;
+/* ==================== 7.5 视图 6：甲方竣工交付中心（预览 / 打印 PDF / ZIP） ==================== */
+const HANDOVER_META_KEY = "switchkit_v2_handover_meta";
+
+function todayDateStr() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function loadHandoverMeta() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(HANDOVER_META_KEY) || "{}");
+  } catch {}
+  document.getElementById("hoClientName").value = saved.client_name || "";
+  document.getElementById("hoContractorName").value = saved.contractor_name || "";
+  document.getElementById("hoOperator").value = saved.operator || "";
+  document.getElementById("hoAcceptDate").value = saved.acceptance_date || todayDateStr();
+  document.getElementById("hoNotes").value = saved.notes || "";
+  if (saved.project_name) {
+    document.getElementById("hoProjectName").value = saved.project_name;
+  }
+}
+
+function saveHandoverMeta() {
+  const meta = {
+    project_name: document.getElementById("hoProjectName").value.trim(),
+    client_name: document.getElementById("hoClientName").value.trim(),
+    contractor_name: document.getElementById("hoContractorName").value.trim(),
+    operator: document.getElementById("hoOperator").value.trim(),
+    acceptance_date: document.getElementById("hoAcceptDate").value.trim(),
+    notes: document.getElementById("hoNotes").value,
+  };
+  try {
+    localStorage.setItem(HANDOVER_META_KEY, JSON.stringify(meta));
+  } catch {}
+}
+
+function syncHandoverPlanSelect() {
+  const sel = document.getElementById("hoPlanSelect");
+  if (!sel) return;
+  const prev = sel.value;
+  if (!state.slots.length) {
+    sel.innerHTML = `<option value="plans/plan.example.json">默认示例方案</option>`;
     return;
   }
-  box.innerHTML = `
-    <div class="slot-top">
-      <strong>竣工交付包已生成：<code>${esc(res.file_name)}</code> (${res.size_bytes} bytes)</strong>
-      <a class="btn btn-primary btn-xs" href="${esc(res.download_url)}" download="${esc(res.file_name)}">下载 ZIP 交付包</a>
+  sel.innerHTML = state.slots
+    .map((s) => `<option value="${esc(s.file)}">${esc(s.project)} (${esc(s.file)})</option>`)
+    .join("");
+  if (prev && state.slots.some((s) => s.file === prev)) {
+    sel.value = prev;
+  } else if (state.activePlanFile && state.slots.some((s) => s.file === state.activePlanFile)) {
+    sel.value = state.activePlanFile;
+  }
+  const projInput = document.getElementById("hoProjectName");
+  if (!projInput.value.trim()) {
+    const slot = state.slots.find((s) => s.file === sel.value);
+    if (slot) projInput.value = slot.project || "";
+  }
+  refreshHandoverReadyStatus();
+}
+
+function refreshHandoverReadyStatus() {
+  const sel = document.getElementById("hoPlanSelect");
+  const planPill = document.getElementById("hoPillPlan");
+  const hcPill = document.getElementById("hoPillHealth");
+  const diffPill = document.getElementById("hoPillDiff");
+  if (!planPill || !hcPill || !diffPill) return;
+
+  const slot = state.slots.find((s) => s.file === (sel?.value || state.activePlanFile));
+  if (slot) {
+    planPill.className = "tag tag-ok";
+    planPill.textContent = `规划方案：${slot.devices} 台设备 / ${slot.vlans} VLAN`;
+  } else {
+    planPill.className = "tag";
+    planPill.textContent = "规划方案：待加载";
+  }
+
+  if (state.lastHealthcheck) {
+    hcPill.className = state.lastHealthcheck.overall_status === "critical" ? "tag tag-crit" : "tag tag-ok";
+    hcPill.textContent = "体检摘要：已就绪";
+  } else {
+    hcPill.className = "tag";
+    hcPill.textContent = "体检摘要：未采集";
+  }
+
+  if (state.lastApply && state.lastApply.before_cfg && state.lastApply.after_cfg) {
+    diffPill.className = "tag tag-ok";
+    diffPill.textContent = "配置对比：已就绪";
+  } else {
+    diffPill.className = "tag";
+    diffPill.textContent = "配置对比：未采集";
+  }
+}
+
+function collectHandoverPayload() {
+  saveHandoverMeta();
+  const planFile =
+    document.getElementById("hoPlanSelect")?.value || state.activePlanFile || "plans/plan.example.json";
+  return {
+    plan_file: planFile,
+    project_name: document.getElementById("hoProjectName").value.trim() || null,
+    client_name: document.getElementById("hoClientName").value.trim() || null,
+    contractor_name: document.getElementById("hoContractorName").value.trim() || null,
+    operator: document.getElementById("hoOperator").value.trim() || null,
+    acceptance_date: document.getElementById("hoAcceptDate").value.trim() || null,
+    notes: document.getElementById("hoNotes").value.trim() || null,
+    before_cfg: state.lastApply?.before_cfg || null,
+    after_cfg: state.lastApply?.after_cfg || null,
+    verify_report: state.lastApply?.verify_report || null,
+    healthcheck_report: state.lastHealthcheck || null,
+    discover_report: state.lastDiscover || null,
+    include_plan_vlans: document.getElementById("hoIncVlans").checked,
+    include_devices: document.getElementById("hoIncDevices").checked,
+    include_healthcheck: document.getElementById("hoIncHealth").checked,
+    include_diff: document.getElementById("hoIncDiff").checked,
+    include_raw_backups: document.getElementById("hoIncBackups").checked,
+  };
+}
+
+async function previewHandoverReport(openModal = false) {
+  refreshHandoverReadyStatus();
+  const metaLabel = document.getElementById("hoPreviewMeta");
+  metaLabel.textContent = "正在生成 A4 验收报告预览...";
+  const res = await api("/api/handover/preview", {
+    method: "POST",
+    body: JSON.stringify(collectHandoverPayload()),
+  });
+  if (!res.ok) {
+    metaLabel.textContent = "预览生成失败";
+    toast(res.error || "生成验收报告预览失败", true);
+    return;
+  }
+  state.lastHandoverHtml = res.html || "";
+  document.getElementById("handoverPreviewFrame").srcdoc = state.lastHandoverHtml;
+  document.getElementById("handoverModalFrame").srcdoc = state.lastHandoverHtml;
+  document.getElementById("hoModalTitle").textContent = `${res.project || "项目"} — A4 竣工验收单预览`;
+  metaLabel.textContent = `已更新 · ${res.project || "未命名项目"}`;
+  if (openModal) {
+    document.getElementById("handoverPreviewModal").classList.remove("hidden");
+  }
+}
+
+function printHandoverFrame(frameId) {
+  const frame = document.getElementById(frameId);
+  if (!frame || !frame.srcdoc) {
+    toast("请先生成 A4 验收报告预览", true);
+    return;
+  }
+  try {
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+  } catch (e) {
+    toast("调用打印失败：" + e.message, true);
+  }
+}
+
+async function exportHandoverZip(triggerDownload = true) {
+  const payload = collectHandoverPayload();
+  const res = await api("/api/export-handover", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  const boxApply = document.getElementById("handoverResultBox");
+  const boxHo = document.getElementById("hoExportResultBox");
+  if (!res.ok) {
+    const errHtml = `<div class="finding-row critical">${esc(res.error || "导出交付包失败")}</div>`;
+    if (boxHo) boxHo.innerHTML = errHtml;
+    if (boxApply) {
+      boxApply.classList.remove("hidden");
+      boxApply.innerHTML = errHtml;
+    }
+    toast(res.error || "导出交付包失败", true);
+    return;
+  }
+  const okHtml = `
+    <div class="finding-row">
+      <div class="slot-top">
+        <span>已生成甲方交付包：<code>${esc(res.file_name)}</code> (${res.size_bytes} bytes)</span>
+        <a class="btn btn-primary btn-xs" href="${esc(res.download_url)}" download="${esc(res.file_name)}">下载 ZIP</a>
+      </div>
+      <div class="muted mt-6">包含 ${esc((res.entries || []).length)} 个归档文件</div>
     </div>
-    <div class="muted mono mt-6">包含条目：${esc((res.entries || []).join(" , "))}</div>
   `;
-  toast(`竣工交付包已生成：${res.file_name}`);
+  if (boxHo) boxHo.innerHTML = okHtml;
+  if (boxApply) {
+    boxApply.classList.remove("hidden");
+    boxApply.innerHTML = okHtml;
+  }
+  toast(`甲方交付包已生成：${res.file_name}`);
+  if (triggerDownload && res.download_url) {
+    const a = document.createElement("a");
+    a.href = res.download_url;
+    a.download = res.file_name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
 }
 
 /* ==================== 8. 视图 5：AI 助手、模型设置、诊断翻译与脱敏反馈 ==================== */
@@ -1096,14 +1276,17 @@ async function checkGithubUpdate() {
 
 /* ==================== 9. 事件绑定与初始化 ==================== */
 function bindEvents() {
-  // 导航与快捷键 Alt+1..5
+  // 导航与快捷键 Alt+1..6
   document.querySelectorAll(".nav-item[data-view]").forEach((btn) => {
     btn.addEventListener("click", () => switchView(btn.dataset.view));
   });
   window.addEventListener("keydown", (e) => {
-    if (e.altKey && ["1", "2", "3", "4", "5"].includes(e.key)) {
-      const map = ["plans", "connect", "health", "apply", "ai"];
+    if (e.altKey && ["1", "2", "3", "4", "5", "6"].includes(e.key)) {
+      const map = ["plans", "connect", "health", "apply", "ai", "handover"];
       switchView(map[Number(e.key) - 1]);
+    }
+    if (e.key === "Escape") {
+      document.getElementById("handoverPreviewModal")?.classList.add("hidden");
     }
   });
 
@@ -1114,6 +1297,7 @@ function bindEvents() {
 
   // 顶栏按钮
   document.getElementById("connPillBtn").addEventListener("click", () => switchView("connect"));
+  document.getElementById("quickHandoverBtn").addEventListener("click", () => switchView("handover"));
   document.getElementById("openBrowserBtn").addEventListener("click", async () => {
     const r = await api("/api/open-browser", { method: "POST" });
     toast(r.ok ? `已在系统浏览器打开 ${r.url}` : r.error || "打开浏览器失败", !r.ok);
@@ -1331,7 +1515,37 @@ function bindEvents() {
     const res = await api("/api/diff", { method: "POST", body: JSON.stringify({ before_file, after_file }) });
     renderDiffReport(res);
   });
-  document.getElementById("exportHandoverBtn").addEventListener("click", exportHandoverZip);
+  document.getElementById("exportHandoverBtn").addEventListener("click", () => switchView("handover"));
+
+  // 竣工交付中心事件
+  document.getElementById("hoPlanSelect").addEventListener("change", () => {
+    const slot = state.slots.find((s) => s.file === document.getElementById("hoPlanSelect").value);
+    if (slot) {
+      document.getElementById("hoProjectName").value = slot.project || "";
+    }
+    refreshHandoverReadyStatus();
+    previewHandoverReport(false);
+  });
+  ["hoProjectName", "hoClientName", "hoContractorName", "hoOperator", "hoAcceptDate", "hoNotes"].forEach((id) => {
+    document.getElementById(id).addEventListener("input", saveHandoverMeta);
+    document.getElementById(id).addEventListener("change", saveHandoverMeta);
+  });
+  document.getElementById("previewHandoverBtn").addEventListener("click", () => previewHandoverReport(false));
+  document.getElementById("downloadHandoverZipBtn").addEventListener("click", () => exportHandoverZip(true));
+  document.getElementById("hoPrintInlineBtn").addEventListener("click", async () => {
+    if (!state.lastHandoverHtml) await previewHandoverReport(false);
+    printHandoverFrame("handoverPreviewFrame");
+  });
+  document.getElementById("hoOpenModalBtn").addEventListener("click", () => previewHandoverReport(true));
+  document.getElementById("hoModalPrintBtn").addEventListener("click", () => printHandoverFrame("handoverModalFrame"));
+  document.getElementById("hoModalCloseBtn").addEventListener("click", () => {
+    document.getElementById("handoverPreviewModal").classList.add("hidden");
+  });
+  document.getElementById("handoverPreviewModal").addEventListener("click", (e) => {
+    if (e.target.id === "handoverPreviewModal") {
+      e.target.classList.add("hidden");
+    }
+  });
 
   document.getElementById("sendToAiDiagnoseBtn").addEventListener("click", () => {
     if (state.lastApply) {
@@ -1374,6 +1588,7 @@ function bindEvents() {
 
 (async function init() {
   setThemePreference(localStorage.getItem("switchkit_v2_theme_pref") || "system");
+  loadHandoverMeta();
   bindEvents();
   refreshConnSummaryPill();
   try {

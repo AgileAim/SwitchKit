@@ -24,10 +24,22 @@ where
     }))
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HandoverRequest {
     #[serde(default, alias = "planFile")]
     pub plan_file: Option<String>,
+    #[serde(default, alias = "projectName", deserialize_with = "de_opt_text")]
+    pub project_name: Option<String>,
+    #[serde(default, alias = "clientName", deserialize_with = "de_opt_text")]
+    pub client_name: Option<String>,
+    #[serde(default, alias = "contractorName", deserialize_with = "de_opt_text")]
+    pub contractor_name: Option<String>,
+    #[serde(default, alias = "acceptanceDate", deserialize_with = "de_opt_text")]
+    pub acceptance_date: Option<String>,
     #[serde(default, alias = "beforeCfg", deserialize_with = "de_opt_text")]
     pub before_cfg: Option<String>,
     #[serde(default, alias = "afterCfg", deserialize_with = "de_opt_text")]
@@ -42,6 +54,40 @@ pub struct HandoverRequest {
     pub operator: Option<String>,
     #[serde(default)]
     pub notes: Option<String>,
+    #[serde(default = "default_true", alias = "includePlanVlans")]
+    pub include_plan_vlans: bool,
+    #[serde(default = "default_true", alias = "includeDevices")]
+    pub include_devices: bool,
+    #[serde(default = "default_true", alias = "includeHealthcheck")]
+    pub include_healthcheck: bool,
+    #[serde(default = "default_true", alias = "includeDiff")]
+    pub include_diff: bool,
+    #[serde(default = "default_true", alias = "includeRawBackups")]
+    pub include_raw_backups: bool,
+}
+
+impl Default for HandoverRequest {
+    fn default() -> Self {
+        Self {
+            plan_file: None,
+            project_name: None,
+            client_name: None,
+            contractor_name: None,
+            acceptance_date: None,
+            before_cfg: None,
+            after_cfg: None,
+            verify_report: None,
+            healthcheck_report: None,
+            discover_report: None,
+            operator: None,
+            notes: None,
+            include_plan_vlans: true,
+            include_devices: true,
+            include_healthcheck: true,
+            include_diff: true,
+            include_raw_backups: true,
+        }
+    }
 }
 
 fn normalize_report(v: Option<Value>) -> Option<Value> {
@@ -186,6 +232,9 @@ fn status_badge(status: &str) -> String {
 struct HtmlContext {
     project: String,
     site: String,
+    client_name: String,
+    contractor_name: String,
+    acceptance_date: String,
     plan_updated: String,
     management_vlan: String,
     operator: String,
@@ -197,6 +246,11 @@ struct HtmlContext {
     healthcheck_report: Option<Value>,
     discover_report: Option<Value>,
     diff_stats: Option<DiffStats>,
+    include_plan_vlans: bool,
+    include_devices: bool,
+    include_healthcheck: bool,
+    include_diff: bool,
+    include_raw_backups: bool,
 }
 
 fn render_vlan_rows(vlans: &[Value]) -> String {
@@ -436,16 +490,40 @@ fn render_handover_html(ctx: &HtmlContext) -> String {
     } else {
         ctx.project.clone()
     };
+    let accept_date_display = if ctx.acceptance_date.trim().is_empty() {
+        ctx.generated_at.clone()
+    } else {
+        ctx.acceptance_date.trim().to_string()
+    };
     let notes_html = esc(&ctx.notes).replace('\n', "<br>");
     let verify_html = render_verify_section(ctx.verify_report.as_ref());
     let health_html = render_healthcheck_section(ctx.healthcheck_report.as_ref());
     let diff_html = if let Some(stats) = &ctx.diff_stats {
         format!(
-            "<p>改前 / 改后运行配置对比统计：新增 <strong>{}</strong> 行，删除 <strong>{}</strong> 行，未变化 <strong>{}</strong> 行。</p><p class=\"muted\">完整行级差异与统一补丁文本见压缩包内 02_配置与Diff/diff.txt，改前 / 改后原始配置见同目录 before.cfg 与 after.cfg。</p>",
-            stats.added, stats.removed, stats.unchanged
+            "<p>改前 / 改后运行配置对比统计：新增 <strong>{}</strong> 行，删除 <strong>{}</strong> 行，未变化 <strong>{}</strong> 行。</p><p class=\"muted\">完整行级差异见交付压缩包内 02_配置与Diff/diff.txt{}。</p>",
+            stats.added,
+            stats.removed,
+            stats.unchanged,
+            if ctx.include_raw_backups {
+                "，原始配置快照见同目录 before.cfg 与 after.cfg"
+            } else {
+                ""
+            }
         )
     } else {
-        "<p class=\"muted\">未同时提供改前与改后运行配置，本次交付包未生成 Diff。</p>".to_string()
+        "<p class=\"muted\">未同时提供改前与改后运行配置，本次未生成配置变更 Diff。</p>".to_string()
+    };
+
+    let health_stat_label = match ctx
+        .healthcheck_report
+        .as_ref()
+        .and_then(|v| v.get("overall_status"))
+        .and_then(Value::as_str)
+    {
+        Some("ok") => "全部正常",
+        Some("warn") => "存在提醒",
+        Some("critical") => "待处理异常",
+        _ => "未附带",
     };
 
     let mut html = String::new();
@@ -458,15 +536,22 @@ fn render_handover_html(ctx: &HtmlContext) -> String {
 <title>项目竣工验收单</title>
 <style>
 * { box-sizing: border-box; }
-body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif; color: #1f2933; margin: 0; background: #eef2f7; font-size: 13px; line-height: 1.6; }
-.page { max-width: 960px; margin: 24px auto; background: #ffffff; padding: 28px 34px 24px; box-shadow: 0 2px 12px rgba(15, 23, 42, 0.08); }
-h1 { font-size: 24px; text-align: center; margin: 0 0 6px; letter-spacing: 2px; }
-.sub { text-align: center; color: #52606d; font-size: 12px; margin-bottom: 18px; }
-h2 { font-size: 15px; border-left: 4px solid #2563eb; padding-left: 8px; margin: 22px 0 10px; color: #1e3a8a; }
+body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif; color: #1b2430; margin: 0; background: #edf1f5; font-size: 13px; line-height: 1.6; }
+.page { max-width: 920px; margin: 22px auto; background: #ffffff; padding: 34px 40px 28px; border: 1px solid #d7e0ea; border-radius: 6px; box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08); }
+.doc-head { border-bottom: 2px solid #1d4e89; padding-bottom: 14px; margin-bottom: 18px; text-align: center; }
+.doc-kicker { font-size: 11px; letter-spacing: 3px; color: #64748b; text-transform: uppercase; margin-bottom: 4px; }
+h1 { font-size: 24px; text-align: center; margin: 0 0 6px; letter-spacing: 2px; color: #0f294a; }
+.sub { text-align: center; color: #4e5d6c; font-size: 12px; }
+.kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0 6px; }
+.kpi-box { border: 1px solid #d7e0ea; background: #f8fafc; border-radius: 6px; padding: 9px 12px; }
+.kpi-label { font-size: 11px; color: #64748b; }
+.kpi-val { font-size: 16px; font-weight: 700; color: #0f294a; margin-top: 2px; }
+h2 { font-size: 14.5px; border-left: 4px solid #1d4e89; background: #f4f7fb; padding: 5px 10px; margin: 20px 0 10px; color: #0f294a; border-radius: 0 4px 4px 0; }
 table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-table.meta td, table.meta th, table.grid td, table.grid th, table.sign td, table.sign th { border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top; }
-table.grid th, table.meta th, table.sign th { background: #f1f5f9; font-weight: 600; text-align: left; }
-table.meta th { width: 18%; white-space: nowrap; background: #f8fafc; }
+table.meta td, table.meta th, table.grid td, table.grid th, table.sign td, table.sign th { border: 1px solid #cbd5e1; padding: 7px 9px; vertical-align: top; }
+table.grid th, table.meta th, table.sign th { background: #f1f5f9; font-weight: 600; text-align: left; color: #1e293b; }
+table.meta th { width: 16%; white-space: nowrap; background: #f6f8fb; }
+table.meta td { width: 34%; }
 .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
 .badge.ok { background: #dcfce7; color: #166534; }
 .badge.warn { background: #fef3c7; color: #92400e; }
@@ -477,16 +562,18 @@ table.meta th { width: 18%; white-space: nowrap; background: #f8fafc; }
 ul { margin: 4px 0 10px 20px; padding: 0; }
 .warn-line { color: #92400e; background: #fffbeb; border: 1px solid #fde68a; padding: 6px 10px; border-radius: 4px; }
 .critical-text { color: #b91c1c; }
-.sign-note { font-size: 12px; color: #475569; margin: 6px 0 8px; }
-table.sign td { height: 64px; }
-table.sign th { width: 25%; }
+.sign-note { font-size: 12px; color: #475569; margin: 6px 0 10px; }
+table.sign td { height: 74px; }
+.sign-meta { font-size: 12px; color: #334155; margin-bottom: 18px; }
+.sign-line { font-size: 12px; color: #64748b; }
+.stamp-box { display: inline-block; margin-left: 16px; color: #94a3b8; font-size: 11px; }
 .footer { margin-top: 22px; padding-top: 10px; border-top: 1px dashed #cbd5e1; font-size: 11px; color: #64748b; text-align: center; }
-@page { size: A4; margin: 14mm; }
+@page { size: A4; margin: 12mm; }
 @media print {
-  body { background: #ffffff; font-size: 12px; }
-  .page { max-width: none; margin: 0; padding: 0; box-shadow: none; }
+  body { background: #ffffff; font-size: 11.5px; }
+  .page { max-width: none; margin: 0; padding: 0; border: none; border-radius: 0; box-shadow: none; }
   h2 { break-after: avoid; }
-  table, tr, li { break-inside: avoid; }
+  table, tr, li, .kpi-strip { break-inside: avoid; }
 }
 </style>
 </head>
@@ -495,29 +582,70 @@ table.sign th { width: 25%; }
 "#,
     );
     html.push_str(&format!(
-        "  <h1>交换机项目竣工验收单</h1>\n  <div class=\"sub\">SwitchKit v2 现场交付归档 · 项目：{} · 生成时间：{}</div>\n",
+        "  <div class=\"doc-head\">\n    <div class=\"doc-kicker\">NETWORK DELIVERY &amp; ACCEPTANCE REPORT</div>\n    <h1>交换机项目竣工验收单</h1>\n    <div class=\"sub\">SwitchKit 现场工程交付归档 · 项目：{} · 验收日期：{}</div>\n  </div>\n",
         esc(&title),
-        esc(&ctx.generated_at)
+        esc(&accept_date_display)
     ));
 
-    html.push_str("  <h2>一、项目概况</h2>\n  <table class=\"meta\">\n");
+    html.push_str("  <div class=\"kpi-strip\">\n");
+    html.push_str(&format!(
+        "    <div class=\"kpi-box\"><div class=\"kpi-label\">规划 VLAN 数</div><div class=\"kpi-val\">{}</div></div>\n",
+        ctx.vlans.len()
+    ));
+    html.push_str(&format!(
+        "    <div class=\"kpi-box\"><div class=\"kpi-label\">交换机设备数</div><div class=\"kpi-val\">{}</div></div>\n",
+        ctx.devices.len()
+    ));
+    html.push_str(&format!(
+        "    <div class=\"kpi-box\"><div class=\"kpi-label\">管理 VLAN</div><div class=\"kpi-val\">{}</div></div>\n",
+        esc(&dash(&ctx.management_vlan))
+    ));
+    html.push_str(&format!(
+        "    <div class=\"kpi-box\"><div class=\"kpi-label\">只读体检结论</div><div class=\"kpi-val\">{}</div></div>\n",
+        esc(health_stat_label)
+    ));
+    html.push_str("  </div>\n");
+
+    let mut sec_no = 1usize;
+    let sec_title = |n: usize, t: &str| {
+        let cn = match n {
+            1 => "一",
+            2 => "二",
+            3 => "三",
+            4 => "四",
+            5 => "五",
+            6 => "六",
+            7 => "七",
+            _ => "附",
+        };
+        format!("  <h2>{cn}、{t}</h2>\n")
+    };
+
+    html.push_str(&sec_title(sec_no, "项目概况"));
+    sec_no += 1;
+    html.push_str("  <table class=\"meta\">\n");
     html.push_str(&format!(
         "    <tr><th>项目名称</th><td>{}</td><th>实施站点</th><td>{}</td></tr>\n",
         esc(&title),
         esc(&dash(&ctx.site))
     ));
     html.push_str(&format!(
-        "    <tr><th>管理 VLAN</th><td>{}</td><th>规划更新日期</th><td>{}</td></tr>\n",
-        esc(&dash(&ctx.management_vlan)),
-        esc(&dash(&ctx.plan_updated))
+        "    <tr><th>甲方单位</th><td>{}</td><th>施工单位</th><td>{}</td></tr>\n",
+        esc(&dash(&ctx.client_name)),
+        esc(&dash(&ctx.contractor_name))
     ));
     html.push_str(&format!(
-        "    <tr><th>实施工程师</th><td>{}</td><th>验收日期</th><td>{}</td></tr>\n",
+        "    <tr><th>现场工程师</th><td>{}</td><th>验收日期</th><td>{}</td></tr>\n",
         esc(&dash(&ctx.operator)),
+        esc(&accept_date_display)
+    ));
+    html.push_str(&format!(
+        "    <tr><th>管理 VLAN</th><td>{}</td><th>报告生成时间</th><td>{}</td></tr>\n",
+        esc(&dash(&ctx.management_vlan)),
         esc(&ctx.generated_at)
     ));
     html.push_str(&format!(
-        "    <tr><th>实施备注</th><td colspan=\"3\">{}</td></tr>\n  </table>\n",
+        "    <tr><th>备注说明</th><td colspan=\"3\">{}</td></tr>\n  </table>\n",
         if notes_html.trim().is_empty() {
             "—".to_string()
         } else {
@@ -525,45 +653,61 @@ table.sign th { width: 25%; }
         }
     ));
 
-    html.push_str("  <h2>二、VLAN 规划表</h2>\n");
-    html.push_str("  <table class=\"grid\">\n    <thead><tr><th style=\"width:12%\">VLAN ID</th><th style=\"width:22%\">名称</th><th style=\"width:33%\">用途 / 描述</th><th>网段 / 网关</th></tr></thead>\n    <tbody>\n");
-    html.push_str(&render_vlan_rows(&ctx.vlans));
-    html.push_str("\n    </tbody>\n  </table>\n");
+    if ctx.include_plan_vlans {
+        html.push_str(&sec_title(sec_no, "VLAN 规划表"));
+        sec_no += 1;
+        html.push_str("  <table class=\"grid\">\n    <thead><tr><th style=\"width:12%\">VLAN ID</th><th style=\"width:22%\">名称</th><th style=\"width:33%\">用途 / 描述</th><th>网段 / 网关</th></tr></thead>\n    <tbody>\n");
+        html.push_str(&render_vlan_rows(&ctx.vlans));
+        html.push_str("\n    </tbody>\n  </table>\n");
+    }
 
-    html.push_str("  <h2>三、交换机台账</h2>\n");
-    html.push_str("  <table class=\"grid\">\n    <thead><tr><th style=\"width:18%\">设备名称</th><th style=\"width:16%\">品牌方言</th><th style=\"width:20%\">型号</th><th style=\"width:18%\">管理地址</th><th>角色 / 位置</th></tr></thead>\n    <tbody>\n");
-    html.push_str(&render_device_rows(&ctx.devices));
-    html.push_str("\n    </tbody>\n  </table>\n");
+    if ctx.include_devices {
+        html.push_str(&sec_title(sec_no, "交换机台账"));
+        sec_no += 1;
+        html.push_str("  <table class=\"grid\">\n    <thead><tr><th style=\"width:18%\">设备名称</th><th style=\"width:16%\">品牌</th><th style=\"width:20%\">型号</th><th style=\"width:18%\">管理地址</th><th>角色 / 位置</th></tr></thead>\n    <tbody>\n");
+        html.push_str(&render_device_rows(&ctx.devices));
+        html.push_str("\n    </tbody>\n  </table>\n");
+    }
 
-    html.push_str("  <h2>四、配置生效核验摘要</h2>\n");
+    html.push_str(&sec_title(sec_no, "配置生效核验摘要"));
+    sec_no += 1;
     html.push_str(&verify_html);
     html.push_str("\n");
 
-    html.push_str("  <h2>五、只读体检摘要</h2>\n");
-    html.push_str(&health_html);
-    html.push_str("\n");
+    if ctx.include_healthcheck {
+        html.push_str(&sec_title(sec_no, "只读体检摘要"));
+        sec_no += 1;
+        html.push_str(&health_html);
+        html.push_str("\n");
+    }
 
-    html.push_str("  <h2>六、配置变更 Diff 摘要</h2>\n");
-    html.push_str(&diff_html);
-    html.push_str("\n");
+    if ctx.include_diff {
+        html.push_str(&sec_title(sec_no, "配置变更 Diff 摘要"));
+        sec_no += 1;
+        html.push_str(&diff_html);
+        html.push_str("\n");
+    }
 
-    html.push_str(
-        r#"  <h2>七、验收结论与双方签字</h2>
-  <p class="sign-note">验收结论：上述配置已按项目规划完成下发与核验，设备运行状态及只读体检结果已由甲乙双方现场确认。</p>
-  <table class="sign">
-    <thead><tr><th>角色</th><th>单位 / 姓名（签字）</th><th>日期</th></tr></thead>
-    <tbody>
-      <tr><td>甲方（客户）</td><td></td><td></td></tr>
-      <tr><td>乙方（实施方）</td><td></td><td></td></tr>
-      <tr><td>监理 / 见证方（如有）</td><td></td><td></td></tr>
-    </tbody>
-  </table>
-  <div class="footer">本验收单由 SwitchKit v2 现场交换机调试工作台离线生成，配套规划、配置快照、Diff 与体检摸底报告均归档于同一交付压缩包内。</div>
-</div>
-</body>
-</html>
-"#,
-    );
+    html.push_str(&sec_title(sec_no, "验收结论与双方签字盖章"));
+    html.push_str("  <p class=\"sign-note\">验收结论：上述网络设备配置已按项目规划完成实施与核验，设备运行状态及巡检结果已由双方现场确认无误。</p>\n");
+    html.push_str("  <table class=\"sign\">\n    <thead><tr><th style=\"width:22%\">验收角色</th><th style=\"width:52%\">单位 / 责任人签字（盖章）</th><th>签署日期</th></tr></thead>\n    <tbody>\n");
+    html.push_str(&format!(
+        "      <tr><td><strong>甲方（客户单位）</strong></td><td><div class=\"sign-meta\">单位：{}</div><div class=\"sign-line\">签字：___________________<span class=\"stamp-box\">（公章）</span></div></td><td>{}</td></tr>\n",
+        esc(&dash(&ctx.client_name)),
+        esc(&accept_date_display)
+    ));
+    html.push_str(&format!(
+        "      <tr><td><strong>乙方（施工单位）</strong></td><td><div class=\"sign-meta\">单位：{}　工程师：{}</div><div class=\"sign-line\">签字：___________________<span class=\"stamp-box\">（公章）</span></div></td><td>{}</td></tr>\n",
+        esc(&dash(&ctx.contractor_name)),
+        esc(&dash(&ctx.operator)),
+        esc(&accept_date_display)
+    ));
+    html.push_str("      <tr><td><strong>监理 / 见证方（如有）</strong></td><td><div class=\"sign-meta\">单位：—</div><div class=\"sign-line\">签字：___________________<span class=\"stamp-box\">（公章）</span></div></td><td></td></tr>\n");
+    html.push_str("    </tbody>\n  </table>\n");
+    html.push_str(&format!(
+        "  <div class=\"footer\">本验收单由 SwitchKit 离线生成（规划更新日期：{}），配套规划、配置快照、Diff 与体检报告均归档于同一交付压缩包内。</div>\n</div>\n</body>\n</html>\n",
+        esc(&dash(&ctx.plan_updated))
+    ));
 
     html
 }
@@ -595,11 +739,20 @@ fn format_human_ts(stamp: &str) -> String {
     }
 }
 
-/// 导出项目竣工交付包（独立 HTML 验收单 + 规划 JSON + 配置 Diff + 体检/摸底/核验报告）。
-pub fn export_handover_zip(
+struct PreparedHandover {
+    ctx: HtmlContext,
+    plan_text: String,
+    before_text: String,
+    after_text: String,
+    diff_text: String,
+    stamp: String,
+    safe_project: String,
+}
+
+fn prepare_handover_context(
     data_dir: &Path,
     req: &HandoverRequest,
-) -> Result<ExportZipResult, String> {
+) -> Result<PreparedHandover, String> {
     let plan_file = req
         .plan_file
         .as_deref()
@@ -653,40 +806,84 @@ pub fn export_handover_zip(
     let verify_report = normalize_report(req.verify_report.clone())
         .or_else(|| latest_apply.as_ref().and_then(|v| v.get("verify_report")).cloned())
         .or_else(|| load_json_file(&output.join("latest_verify.json")));
-    let healthcheck_report = normalize_report(req.healthcheck_report.clone())
-        .or_else(|| load_json_file(&output.join("latest_healthcheck.json")));
+    let healthcheck_report = if req.include_healthcheck {
+        normalize_report(req.healthcheck_report.clone())
+            .or_else(|| load_json_file(&output.join("latest_healthcheck.json")))
+    } else {
+        None
+    };
     let discover_report = normalize_report(req.discover_report.clone())
         .or_else(|| load_json_file(&output.join("latest_discover.json")));
 
-    let diff_report = match (before_cfg.as_deref(), after_cfg.as_deref()) {
-        (Some(b), Some(a)) => Some(compute_diff(b, a)),
-        _ => None,
+    let diff_report = if req.include_diff {
+        match (before_cfg.as_deref(), after_cfg.as_deref()) {
+            (Some(b), Some(a)) => Some(compute_diff(b, a)),
+            _ => None,
+        }
+    } else {
+        None
     };
     let diff_stats = diff_report.as_ref().map(|d| d.stats.clone());
-    let diff_text = diff_report
-        .as_ref()
-        .map(|d| d.unified.clone())
-        .unwrap_or_else(|| "未同时提供改前与改后配置，无法生成 Diff。\n".to_string());
-    let before_text = before_cfg
-        .clone()
-        .unwrap_or_else(|| "# 未采集到改前配置\n".to_string());
-    let after_text = after_cfg
-        .clone()
-        .unwrap_or_else(|| "# 未采集到改后配置\n".to_string());
+    let diff_text = if req.include_diff {
+        diff_report
+            .as_ref()
+            .map(|d| d.unified.clone())
+            .unwrap_or_else(|| "未同时提供改前与改后配置，无法生成 Diff。\n".to_string())
+    } else {
+        "# 用户未勾选包含配置变更 Diff\n".to_string()
+    };
+    let before_text = if req.include_raw_backups {
+        before_cfg
+            .clone()
+            .unwrap_or_else(|| "# 未采集到改前配置\n".to_string())
+    } else {
+        "# 用户未勾选包含原始配置备份\n".to_string()
+    };
+    let after_text = if req.include_raw_backups {
+        after_cfg
+            .clone()
+            .unwrap_or_else(|| "# 未采集到改后配置\n".to_string())
+    } else {
+        "# 用户未勾选包含原始配置备份\n".to_string()
+    };
 
     let now = SystemTime::now();
     let (_date, stamp) = format_timestamps(now);
-    let project_display = if doc.project.trim().is_empty() {
+    let project_override = req
+        .project_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let project_display = if let Some(p) = project_override {
+        p.to_string()
+    } else if doc.project.trim().is_empty() {
         "未命名项目".to_string()
     } else {
         doc.project.trim().to_string()
     };
     let safe_project = sanitize_file_component(&project_display, "project", 32);
-    let file_name = format!("SwitchKit_Handover_{safe_project}_{stamp}.zip");
 
     let ctx = HtmlContext {
         project: project_display,
         site: doc.site.clone(),
+        client_name: req
+            .client_name
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string(),
+        contractor_name: req
+            .contractor_name
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string(),
+        acceptance_date: req
+            .acceptance_date
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string(),
         plan_updated: doc.updated.clone(),
         management_vlan: doc
             .management_vlan
@@ -709,44 +906,95 @@ pub fn export_handover_zip(
         devices: doc.devices.clone(),
         verify_report,
         healthcheck_report,
-        discover_report: discover_report.clone(),
+        discover_report,
         diff_stats,
+        include_plan_vlans: req.include_plan_vlans,
+        include_devices: req.include_devices,
+        include_healthcheck: req.include_healthcheck,
+        include_diff: req.include_diff,
+        include_raw_backups: req.include_raw_backups,
     };
 
-    let html = render_handover_html(&ctx);
+    Ok(PreparedHandover {
+        ctx,
+        plan_text,
+        before_text,
+        after_text,
+        diff_text,
+        stamp,
+        safe_project,
+    })
+}
+
+/// 生成独立无外链 A4 验收单 HTML 供前端在线预览与打印 / 另存 PDF。
+pub fn preview_handover_html(
+    data_dir: &Path,
+    req: &HandoverRequest,
+) -> Result<(String, String), String> {
+    let prepared = prepare_handover_context(data_dir, req)?;
+    let title = prepared.ctx.project.clone();
+    let html = render_handover_html(&prepared.ctx);
+    Ok((title, html))
+}
+
+/// 导出项目竣工交付包（独立 HTML 验收单 + 规划 JSON + 配置 Diff + 体检/摸底/核验报告）。
+pub fn export_handover_zip(
+    data_dir: &Path,
+    req: &HandoverRequest,
+) -> Result<ExportZipResult, String> {
+    let prepared = prepare_handover_context(data_dir, req)?;
+    let output = paths::output_dir(data_dir);
+    let file_name = format!(
+        "SwitchKit_Handover_{}_{}.zip",
+        prepared.safe_project, prepared.stamp
+    );
+    let html = render_handover_html(&prepared.ctx);
 
     let files: Vec<(String, Vec<u8>)> = vec![
         ("00_项目竣工验收单.html".to_string(), html.into_bytes()),
-        ("01_项目规划.json".to_string(), plan_text.into_bytes()),
+        (
+            "01_项目规划.json".to_string(),
+            prepared.plan_text.into_bytes(),
+        ),
         (
             "02_配置与Diff/before.cfg".to_string(),
-            before_text.into_bytes(),
+            prepared.before_text.into_bytes(),
         ),
         (
             "02_配置与Diff/after.cfg".to_string(),
-            after_text.into_bytes(),
+            prepared.after_text.into_bytes(),
         ),
         (
             "02_配置与Diff/diff.txt".to_string(),
-            diff_text.into_bytes(),
+            prepared.diff_text.into_bytes(),
         ),
         (
             "03_只读体检与摸底报告/healthcheck.json".to_string(),
             json_entry_or_placeholder(
-                ctx.healthcheck_report.as_ref(),
-                "本次交付包未附带只读体检报告",
+                prepared.ctx.healthcheck_report.as_ref(),
+                if prepared.ctx.include_healthcheck {
+                    "本次交付包未附带只读体检报告"
+                } else {
+                    "用户未勾选包含只读体检摘要"
+                },
             )
             .into_bytes(),
         ),
         (
             "03_只读体检与摸底报告/discover.json".to_string(),
-            json_entry_or_placeholder(ctx.discover_report.as_ref(), "本次交付包未附带设备摸底报告")
-                .into_bytes(),
+            json_entry_or_placeholder(
+                prepared.ctx.discover_report.as_ref(),
+                "本次交付包未附带设备摸底报告",
+            )
+            .into_bytes(),
         ),
         (
             "03_只读体检与摸底报告/verify_report.json".to_string(),
-            json_entry_or_placeholder(ctx.verify_report.as_ref(), "本次交付包未附带配置核验报告")
-                .into_bytes(),
+            json_entry_or_placeholder(
+                prepared.ctx.verify_report.as_ref(),
+                "本次交付包未附带配置核验报告",
+            )
+            .into_bytes(),
         ),
     ];
 
@@ -846,6 +1094,7 @@ mod tests {
             })),
             operator: Some("测试工程师".to_string()),
             notes: Some("现场验收完成".to_string()),
+            ..Default::default()
         };
 
         let res = export_handover_zip(&dir, &req).expect("export ok");
@@ -990,6 +1239,63 @@ mod tests {
             },
         );
         assert!(err.is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn handover_metadata_and_preview_html_render_client_contractor_and_toggles() {
+        let dir = temp_data_dir("meta");
+        plans::save_plan(&paths::plans_dir(&dir), "plan.example.json", sample_plan())
+            .expect("save plan");
+
+        let req = HandoverRequest {
+            project_name: Some("星河园区弱电改造终验".to_string()),
+            client_name: Some("星河物业管理有限公司".to_string()),
+            contractor_name: Some("恒信网络工程公司".to_string()),
+            operator: Some("张工".to_string()),
+            acceptance_date: Some("2027-01-15".to_string()),
+            notes: Some("全部机房已贴标核对\n上联冗余测试通过".to_string()),
+            before_cfg: Some("vlan 10\n".to_string()),
+            after_cfg: Some("vlan 10\nvlan 99\n".to_string()),
+            healthcheck_report: Some(serde_json::json!({
+                "overall_status": "ok",
+                "summary_counts": { "critical": 0, "warn": 0, "ok": 4 },
+                "sections": []
+            })),
+            include_plan_vlans: true,
+            include_devices: false,
+            include_healthcheck: false,
+            include_diff: true,
+            include_raw_backups: false,
+            ..Default::default()
+        };
+
+        let (title, html) = preview_handover_html(&dir, &req).expect("preview ok");
+        assert_eq!(title, "星河园区弱电改造终验");
+        assert!(!html.contains("http://"));
+        assert!(!html.contains("https://"));
+        assert!(html.contains("星河物业管理有限公司"));
+        assert!(html.contains("恒信网络工程公司"));
+        assert!(html.contains("张工"));
+        assert!(html.contains("2027-01-15"));
+        assert!(html.contains("全部机房已贴标核对<br>上联冗余测试通过"));
+        assert!(html.contains("VLAN 规划表"));
+        assert!(!html.contains("交换机台账"));
+        assert!(!html.contains("只读体检摘要"));
+        assert!(html.contains("配置变更 Diff 摘要"));
+        assert!(html.contains("公章"));
+
+        let res = export_handover_zip(&dir, &req).expect("zip ok");
+        let zip_path = paths::output_dir(&dir)
+            .join("handover")
+            .join(&res.file_name);
+        let mut archive = ZipArchive::new(Cursor::new(fs::read(zip_path).unwrap())).unwrap();
+        let zip_html = read_zip_entry(&mut archive, "00_项目竣工验收单.html");
+        assert!(zip_html.contains("星河物业管理有限公司"));
+        assert!(zip_html.contains("恒信网络工程公司"));
+        let raw_before = read_zip_entry(&mut archive, "02_配置与Diff/before.cfg");
+        assert!(raw_before.contains("未勾选包含原始配置备份"));
 
         let _ = fs::remove_dir_all(&dir);
     }

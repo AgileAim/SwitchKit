@@ -60,6 +60,13 @@
           </svg>
           <span>AI 助手与设置</span>
         </button>
+        <button class="nav-item" data-view="handover" title="甲方竣工验收报告与交付包 (Alt+6)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M6 3h9l4 4v14H6V3Z" stroke-linejoin="round"></path>
+            <path d="M14 3v5h5M9 13l2 2 4-4M9 17h6" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span>竣工交付</span>
+        </button>
       </nav>
 
       <div class="rail-footer">
@@ -94,6 +101,7 @@
             <button class="seg-btn" data-theme-pref="light" title="暖米白护眼浅色主题">护眼浅色</button>
             <button class="seg-btn" data-theme-pref="dark" title="低眩光柔和深色主题">柔和深色</button>
           </div>
+          <button class="btn btn-accent-outline" id="quickHandoverBtn" title="一键打开甲方交付报告预览与导出中心 (Alt+6)">一键交付报告</button>
           <button class="btn btn-subtle" id="globalRefreshBtn" title="刷新本地状态与方案数据">刷新</button>
           <button class="btn btn-primary" id="openBrowserBtn" title="在系统默认浏览器中打开当前页面">在浏览器打开</button>
         </div>
@@ -663,7 +671,123 @@
           </div>
         </section>
 
+        <!-- 视图 6：竣工交付（甲方验收报告中心） -->
+        <section class="view-pane" id="view-handover">
+          <div class="view-header">
+            <div>
+              <h2>项目竣工验收与甲方交付中心</h2>
+              <p class="sub">填写项目与双方验收信息，一键在线预览打印 A4 竣工验收单或导出完整归档压缩包。</p>
+            </div>
+            <div class="toolbar-row">
+              <button class="btn" id="hoPrintInlineBtn">直接打印 / 另存为 PDF</button>
+              <button class="btn btn-primary" id="hoOpenModalBtn">弹窗放大预览</button>
+            </div>
+          </div>
+
+          <div class="split-handover">
+            <!-- 左侧：交付元数据与包含内容勾选 -->
+            <div class="card">
+              <div class="card-head">
+                <strong>交付报告信息</strong>
+                <span class="tag tag-ok">离线可生成</span>
+              </div>
+
+              <div class="ready-pills" id="hoReadyPills">
+                <span class="tag" id="hoPillPlan">规划方案：待加载</span>
+                <span class="tag" id="hoPillHealth">体检摘要：未采集</span>
+                <span class="tag" id="hoPillDiff">配置对比：未采集</span>
+              </div>
+
+              <label class="field mb-10">
+                <span>关联项目方案</span>
+                <select id="hoPlanSelect" class="input"></select>
+              </label>
+
+              <div class="form-grid-2">
+                <label class="field">
+                  <span>项目名称</span>
+                  <input type="text" id="hoProjectName" class="input" placeholder="自动带入当前项目方案名称" />
+                </label>
+                <label class="field">
+                  <span>验收日期</span>
+                  <input type="date" id="hoAcceptDate" class="input mono" />
+                </label>
+              </div>
+
+              <div class="form-grid-2 mt-10">
+                <label class="field">
+                  <span>甲方单位</span>
+                  <input type="text" id="hoClientName" class="input" placeholder="如：某某园区物业管理有限公司" />
+                </label>
+                <label class="field">
+                  <span>施工单位</span>
+                  <input type="text" id="hoContractorName" class="input" placeholder="如：某某网络集成工程公司" />
+                </label>
+              </div>
+
+              <div class="mt-10">
+                <label class="field">
+                  <span>现场工程师</span>
+                  <input type="text" id="hoOperator" class="input" placeholder="填写实施负责人姓名" />
+                </label>
+              </div>
+
+              <div class="mt-10">
+                <label class="field">
+                  <span>备注说明</span>
+                  <textarea id="hoNotes" class="note-area" rows="3" placeholder="可填写现场贴标说明、割接时间、遗留跟进项等..."></textarea>
+                </label>
+              </div>
+
+              <div class="mt-12">
+                <span class="field-title">报告与压缩包包含内容</span>
+                <div class="check-grid mt-6">
+                  <label class="check-chip"><input type="checkbox" id="hoIncVlans" checked /> <span>项目规划与 VLAN 表</span></label>
+                  <label class="check-chip"><input type="checkbox" id="hoIncDevices" checked /> <span>设备台账</span></label>
+                  <label class="check-chip"><input type="checkbox" id="hoIncHealth" checked /> <span>最近一次只读体检摘要</span></label>
+                  <label class="check-chip"><input type="checkbox" id="hoIncDiff" checked /> <span>改前改后配置 Diff</span></label>
+                  <label class="check-chip"><input type="checkbox" id="hoIncBackups" checked /> <span>原始配置备份</span></label>
+                </div>
+              </div>
+
+              <div class="action-bar mt-14">
+                <button class="btn btn-accent-outline" id="previewHandoverBtn">在线预览 A4 验收报告</button>
+                <button class="btn btn-primary" id="downloadHandoverZipBtn">一键导出甲方交付包 (ZIP)</button>
+              </div>
+
+              <div id="hoExportResultBox" class="mt-12"></div>
+            </div>
+
+            <!-- 右侧：实时 A4 验收单预览画布 -->
+            <div class="card">
+              <div class="card-head">
+                <strong>A4 验收报告在线预览</strong>
+                <div class="row-gap">
+                  <span class="muted" id="hoPreviewMeta">点击左侧按钮或修改信息后刷新预览</span>
+                </div>
+              </div>
+              <div class="a4-preview-stage">
+                <iframe id="handoverPreviewFrame" class="a4-preview-frame" title="A4 竣工验收单预览"></iframe>
+              </div>
+            </div>
+          </div>
+        </section>
+
       </main>
+    </div>
+  </div>
+
+  <!-- 全屏 A4 报告预览弹窗 -->
+  <div class="modal-backdrop hidden" id="handoverPreviewModal" role="dialog" aria-modal="true" aria-label="A4 竣工验收单全屏预览">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <strong id="hoModalTitle">A4 竣工验收单预览</strong>
+        <div class="row-gap">
+          <button class="btn btn-primary btn-xs" id="hoModalPrintBtn">直接打印 / 另存为 PDF</button>
+          <button class="btn btn-xs" id="hoModalCloseBtn">关闭</button>
+        </div>
+      </div>
+      <iframe id="handoverModalFrame" class="a4-preview-frame" title="A4 竣工验收单全屏预览画布"></iframe>
     </div>
   </div>
 

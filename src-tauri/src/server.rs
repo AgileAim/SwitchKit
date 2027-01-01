@@ -749,6 +749,24 @@ async fn api_export_handover(
     }
 }
 
+async fn api_handover_preview(
+    State(state): State<AppState>,
+    Json(req): Json<ops::handover::HandoverRequest>,
+) -> Response {
+    match ops::handover::preview_handover_html(&state.data_dir, &req) {
+        Ok((project, html)) => (
+            StatusCode::OK,
+            Json(json!({
+                "ok": true,
+                "project": project,
+                "html": html,
+            })),
+        )
+            .into_response(),
+        Err(e) => json_error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
 async fn api_export_feedback(
     State(state): State<AppState>,
     Json(req): Json<ops::feedback::FeedbackRequest>,
@@ -890,6 +908,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/diff", post(api_diff))
         .route("/api/preflight", post(api_preflight))
         .route("/api/export-handover", post(api_export_handover))
+        .route("/api/handover/preview", post(api_handover_preview))
         .route("/api/export-feedback", post(api_export_feedback))
         .route("/api/feedback/export", post(api_export_feedback))
         .route("/api/download", get(api_download))
