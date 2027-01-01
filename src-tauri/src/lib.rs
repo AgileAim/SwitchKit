@@ -1,12 +1,16 @@
 pub mod ai;
 pub mod apply;
+pub mod device_config;
 pub mod discover;
+pub mod imports;
 pub mod ops;
 pub mod paths;
 pub mod plans;
+pub mod portable;
 pub mod server;
 pub mod transport;
 pub mod vendors;
+pub mod xlsx;
 
 /// 在 Windows 上以严格只读方式检测系统是否已安装 WebView2 Runtime。
 /// 若缺失或检测失败，返回 None，上层自动退化为纯浏览器模式（零注册表写入）。

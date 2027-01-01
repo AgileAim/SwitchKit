@@ -25,6 +25,15 @@
         </div>
       </div>
 
+      <button class="rail-search-btn" id="cmdPaletteTriggerBtn" type="button" title="打开全局快捷命令面板 (Ctrl+K)" aria-label="打开全局快捷命令面板 (Ctrl+K)">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="M16.5 16.5L21 21" stroke-linecap="round"></path>
+        </svg>
+        <span class="rail-search-label">快捷搜索</span>
+        <kbd>Ctrl+K</kbd>
+      </button>
+
       <nav class="rail-menu">
         <button class="nav-item active" data-view="plans" title="方案与项目槽位 (Alt+1)">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -105,9 +114,11 @@
             <button class="seg-btn" data-theme-pref="light" title="暖米白护眼浅色主题">护眼浅色</button>
             <button class="seg-btn" data-theme-pref="dark" title="低眩光柔和深色主题">柔和深色</button>
           </div>
-          <button class="btn btn-subtle cmd-trigger-btn" id="cmdPaletteTriggerBtn" title="打开全局快捷命令面板 (Ctrl+K)">
-            <span>快捷搜索</span>
-            <kbd>Ctrl+K</kbd>
+          <button class="btn btn-subtle mobile-search-btn" id="cmdPaletteMobileBtn" type="button" title="打开全局快捷命令面板 (Ctrl+K)" aria-label="打开全局快捷命令面板 (Ctrl+K)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="M16.5 16.5L21 21" stroke-linecap="round"></path>
+            </svg>
           </button>
           <button class="btn btn-accent-outline" id="quickHandoverBtn" title="一键打开甲方交付报告预览与导出中心 (Alt+6)">一键交付报告</button>
           <button class="btn btn-subtle" id="globalRefreshBtn" title="刷新本地状态与方案数据">刷新</button>
@@ -142,6 +153,31 @@
                 <input type="file" id="importPlanFileInput" accept=".json,application/json" hidden />
               </label>
               <button class="btn" id="exportPlanJsonBtn">导出当前 JSON</button>
+              <button class="btn" id="downloadImportTemplateBtn" type="button" title="下载标准多表 .xlsx 导入模板（设备清单 / VLAN规划 / 端口映射）">下载导入模板</button>
+              <label class="btn file-label" title="支持多表 .xlsx 或一个/多个 .csv（自动识别 UTF-8 / GBK 编码）">
+                导入 Excel / CSV
+                <input type="file" id="importTabularFileInput" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" multiple hidden />
+              </label>
+            </div>
+          </div>
+
+          <div class="card mb-14 hidden" id="tabularImportCard">
+            <div class="card-head">
+              <div>
+                <strong>表格导入预览（.xlsx 多工作表 / 多 CSV 批量）</strong>
+                <span class="muted ml-8" id="tabularImportMeta">等待解析...</span>
+              </div>
+              <div class="row-gap">
+                <button class="btn btn-xs" id="chooseTabularFilesBtn" type="button">重新选择文件</button>
+                <button class="btn btn-xs" id="cancelImportPreviewBtn" type="button">取消</button>
+              </div>
+            </div>
+            <div class="muted mb-10">确认以下识别结果后再写入：可对每个工作表手动切换归类（设备清单 / VLAN 规划 / 端口映射），带字段告警的行将被跳过并在下方标注。</div>
+            <div id="importPreviewBox"></div>
+            <div class="action-bar mt-12">
+              <input type="text" id="importTargetPlanName" class="input mono" style="max-width: 260px" placeholder="新建槽位文件名，如 b3_import.xlsx.json" />
+              <button class="btn btn-primary" id="applyImportToNewSlotBtn" type="button">导入到新槽位</button>
+              <button class="btn" id="applyImportToCurrentPlanBtn" type="button">合并到当前方案</button>
             </div>
           </div>
 
@@ -567,6 +603,44 @@
             </div>
           </div>
 
+          <!-- v2.3.0 设备配置文本导入导出（.cfg / .txt） -->
+          <div class="card mt-14" id="deviceConfigIoCard">
+            <div class="card-head">
+              <div>
+                <strong>设备配置文本导入 / 导出 (.cfg / .txt)</strong>
+                <span class="muted ml-8" id="deviceConfigIoHint">支持导入本地配置文件作为 Diff 基线，或将当前采集 / 待下发命令脚本一键导出</span>
+              </div>
+            </div>
+            <div class="asset-transfer-grid">
+              <div class="asset-transfer-card">
+                <h4>导入设备配置文本（Diff 基线）</h4>
+                <div class="muted">选择本地交换机配置文件，保存为基线快照并与最近快照自动生成 Diff 预览。</div>
+                <div class="row-gap">
+                  <input type="text" id="deviceCfgImportName" class="input input-sm mono" style="max-width: 200px" placeholder="设备名称，如 CORE-SW1" />
+                  <label class="btn btn-xs file-label">
+                    选择 .cfg / .txt
+                    <input type="file" id="deviceCfgImportInput" accept=".cfg,.txt,text/plain" hidden />
+                  </label>
+                </div>
+                <div id="deviceCfgImportResult" class="mt-6"></div>
+              </div>
+              <div class="asset-transfer-card">
+                <h4>导出当前设备配置 / 命令脚本</h4>
+                <div class="muted">将最近采集的设备运行配置，或当前待下发 CLI 命令脚本导出为 .cfg / .txt（文件名自动带设备名与时间戳）。</div>
+                <div class="row-gap">
+                  <input type="text" id="deviceCfgExportName" class="input input-sm mono" style="max-width: 180px" placeholder="设备名（可选）" />
+                  <select id="deviceCfgExportFormat" class="input input-sm" style="max-width: 110px">
+                    <option value="cfg">.cfg</option>
+                    <option value="txt">.txt</option>
+                  </select>
+                  <button class="btn btn-xs" id="exportCollectedCfgBtn" type="button">导出当前采集配置</button>
+                  <button class="btn btn-xs btn-primary" id="exportApplyCmdsBtn" type="button">导出命令脚本</button>
+                </div>
+                <div id="deviceCfgExportResult" class="mt-6"></div>
+              </div>
+            </div>
+          </div>
+
           <!-- 改前 vs 改后 绿/红高亮 Diff -->
           <div class="card mt-14">
             <div class="card-head">
@@ -785,6 +859,37 @@
               </label>
             </div>
             <div id="fbResultBox" class="mt-10"></div>
+          </div>
+
+          <!-- v2.3.0 个人设置脱敏迁移（JSON） -->
+          <div class="card mt-14" id="portableSettingsCard">
+            <div class="card-head">
+              <div>
+                <strong>个人设置脱敏迁移 (JSON)</strong>
+                <span class="muted ml-8">导出界面语言、主题、AI Base URL / 模型名与常用偏好；绝不包含真实 API Key、SSH 密码或私钥</span>
+              </div>
+            </div>
+            <div class="asset-transfer-grid">
+              <div class="asset-transfer-card">
+                <h4>导出便携设置</h4>
+                <div class="muted">导出文件自动置空 / 省略所有密钥字段；导入到新环境后请手动补填 API Key。</div>
+                <div class="row-gap">
+                  <button class="btn btn-primary btn-xs" id="exportPortableSettingsBtn" type="button">导出便携设置 (.json)</button>
+                  <span class="muted" id="portableExportHint"></span>
+                </div>
+              </div>
+              <div class="asset-transfer-card">
+                <h4>导入便携设置</h4>
+                <div class="muted">导入时若文件中的密钥字段为空，将保留本地已有密钥，不会误覆盖。</div>
+                <div class="row-gap">
+                  <label class="btn btn-xs file-label">
+                    选择便携设置 .json
+                    <input type="file" id="importPortableSettingsInput" accept=".json,application/json" hidden />
+                  </label>
+                  <span class="muted" id="portableImportHint"></span>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 

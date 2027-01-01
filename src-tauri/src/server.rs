@@ -21,7 +21,7 @@ use crate::transport::serial::{self, SerialTransport};
 use crate::transport::ssh::{SshConnectOptions, SshTransport};
 use crate::transport::SwitchTransport;
 use crate::vendors::VendorPack;
-use crate::{ai, apply, discover, ops, paths, plans, vendors};
+use crate::{ai, apply, device_config, discover, imports, ops, paths, plans, portable, vendors};
 
 #[derive(RustEmbed)]
 #[folder = "../frontend/"]
@@ -264,7 +264,7 @@ fn persist_output_json(data_dir: &Path, name: &str, value: &Value) {
     }
 }
 
-fn validate_download_file(file: &str) -> Result<String, String> {
+fn validate_download_file(kind: &str, file: &str) -> Result<String, String> {
     let name = file.trim();
     if name.is_empty() {
         return Err("缺少 file 参数".to_string());
@@ -283,8 +283,28 @@ fn validate_download_file(file: &str) -> Result<String, String> {
         return Err("文件名非法".to_string());
     }
     let lower = name.to_ascii_lowercase();
-    if !lower.ends_with(".zip") || lower == ".zip" {
-        return Err("仅允许下载 .zip 压缩包".to_string());
+    let allowed = match kind {
+        "portable" => lower.ends_with(".json"),
+        "config" => lower.ends_with(".cfg") || lower.ends_with(".txt"),
+        "template" => lower.ends_with(".xlsx"),
+        _ => lower.ends_with(".zip"),
+    };
+    if !allowed {
+        let msg = match kind {
+            "portable" => "仅允许下载 .json 便携设置文件",
+            "config" => "仅允许下载 .cfg 或 .txt 配置文件",
+            "template" => "仅允许下载 .xlsx 模板文件",
+            _ => "仅允许下载 .zip 压缩包",
+        };
+        return Err(msg.to_string());
+    }
+    let stem_ok = Path::new(name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .map(|s| !s.is_empty())
+        .unwrap_or(false);
+    if !stem_ok {
+        return Err("文件名非法".to_string());
     }
     let mut comps = Path::new(name).components();
     match (comps.next(), comps.next()) {
@@ -788,12 +808,28 @@ async fn api_download(
     Query(q): Query<DownloadQuery>,
 ) -> Response {
     let kind = q.kind.trim().to_ascii_lowercase();
-    let sub = match kind.as_str() {
-        "handover" => "handover",
-        "feedback" => "feedback",
-        _ => return json_error(StatusCode::BAD_REQUEST, "kind 仅支持 handover 或 feedback"),
+    let (sub, default_name, content_type): (&str, &str, &str) = match kind.as_str() {
+        "handover" => ("handover", "download.zip", "application/zip"),
+        "feedback" => ("feedback", "download.zip", "application/zip"),
+        "portable" => (
+            "portable",
+            "settings.json",
+            "application/json; charset=utf-8",
+        ),
+        "config" => ("config", "device-config.cfg", "text/plain; charset=utf-8"),
+        "template" => (
+            "template",
+            "SwitchKit-Import-Template.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
+        _ => {
+            return json_error(
+                StatusCode::BAD_REQUEST,
+                "kind 仅支持 handover、feedback、portable、config 或 template",
+            )
+        }
     };
-    let safe_name = match validate_download_file(&q.file) {
+    let safe_name = match validate_download_file(&kind, &q.file) {
         Ok(name) => name,
         Err(e) => return json_error(StatusCode::BAD_REQUEST, e),
     };
@@ -811,16 +847,216 @@ async fn api_download(
         }
     };
     let encoded = ops::url_encode_component(&safe_name);
+    let has_non_ascii = safe_name.chars().any(|c| !c.is_ascii());
+    let ascii_fallback = if has_non_ascii {
+        default_name.to_string()
+    } else {
+        safe_name.replace('"', "_")
+    };
     let disposition = format!(
-        "attachment; filename=\"download.zip\"; filename*=UTF-8''{encoded}"
+        "attachment; filename=\"{ascii_fallback}\"; filename*=UTF-8''{encoded}"
     );
     Response::builder()
         .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, "application/zip")
+        .header(header::CONTENT_TYPE, content_type)
         .header(header::CONTENT_DISPOSITION, disposition)
         .header(header::CONTENT_LENGTH, bytes.len().to_string())
         .body(Body::from(bytes))
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct ImportPreviewRequest {
+    #[serde(default)]
+    files: Vec<imports::ImportFileInput>,
+    #[serde(default)]
+    overrides: std::collections::HashMap<String, String>,
+}
+
+async fn api_import_preview(Json(req): Json<ImportPreviewRequest>) -> Response {
+    match imports::preview_import_with_overrides(&req.files, &req.overrides) {
+        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
+        Err(e) => json_error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn api_import_template(State(state): State<AppState>) -> Response {
+    let dir = paths::output_dir(&state.data_dir).join("template");
+    if let Err(e) = fs::create_dir_all(&dir) {
+        return json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("创建模板输出目录失败: {e}"),
+        );
+    }
+    let file_name = "SwitchKit-Import-Template.xlsx".to_string();
+    let path = dir.join(&file_name);
+    let bytes = match imports::build_import_template_xlsx() {
+        Ok(b) => b,
+        Err(e) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+    if let Err(e) = fs::write(&path, &bytes) {
+        return json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("写入导入模板失败: {e}"),
+        );
+    }
+    (
+        StatusCode::OK,
+        Json(json!({
+            "ok": true,
+            "file_name": file_name,
+            "size_bytes": bytes.len(),
+            "sheets": ["设备清单", "VLAN规划", "端口映射"],
+            "download_url": format!("/api/download?kind=template&file={}", ops::url_encode_component(&file_name)),
+        })),
+    )
+        .into_response()
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct PortableExportApiRequest {
+    #[serde(default)]
+    ui: portable::PortableUi,
+}
+
+async fn api_settings_portable_export(
+    State(state): State<AppState>,
+    Json(req): Json<PortableExportApiRequest>,
+) -> Response {
+    match portable::export_portable_settings(&state.data_dir, &req.ui) {
+        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
+        Err(e) => json_error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn api_settings_portable_import(
+    State(state): State<AppState>,
+    Json(req): Json<portable::PortableImportRequest>,
+) -> Response {
+    match portable::import_portable_settings(&state.data_dir, &req) {
+        Ok((applied, _file)) => {
+            let ai_resp = ai::get_settings(&state.data_dir);
+            let lang_en = req
+                .settings
+                .as_ref()
+                .and_then(|v| v.pointer("/ui/lang"))
+                .and_then(|v| v.as_str())
+                == Some("en");
+            let message = if lang_en {
+                format!(
+                    "Imported portable settings: {} profile(s) added, {} updated, {} local key(s) preserved",
+                    applied.profiles_added, applied.profiles_updated, applied.keys_preserved
+                )
+            } else {
+                format!(
+                    "已导入便携设置：新增 {} 个配置、更新 {} 个配置，保留本地密钥 {} 个",
+                    applied.profiles_added, applied.profiles_updated, applied.keys_preserved
+                )
+            };
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "ok": true,
+                    "message": message,
+                    "profiles_added": applied.profiles_added,
+                    "profiles_updated": applied.profiles_updated,
+                    "keys_preserved": applied.keys_preserved,
+                    "keys_imported": applied.keys_imported,
+                    "active_profile": applied.active_profile,
+                    "update_source": applied.update_source,
+                    "update_mirror": applied.update_mirror,
+                    "ui": applied.ui,
+                    "ai_settings": ai_resp,
+                })),
+            )
+                .into_response()
+        }
+        Err(e) => json_error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct DeviceConfigImportApiRequest {
+    #[serde(default, alias = "deviceName")]
+    device_name: String,
+    #[serde(default, alias = "fileName")]
+    file_name: String,
+    #[serde(default)]
+    content: String,
+    #[serde(default)]
+    ext: String,
+    #[serde(default)]
+    lang: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct DeviceConfigExportApiRequest {
+    #[serde(default, alias = "deviceName")]
+    device_name: String,
+    #[serde(default)]
+    content: String,
+    #[serde(default)]
+    ext: String,
+    #[serde(default, alias = "sourceLabel")]
+    source_label: String,
+}
+
+fn api_lang_en(lang: &Option<String>) -> bool {
+    lang.as_deref()
+        .map(|l| l.trim().to_ascii_lowercase().starts_with("en"))
+        .unwrap_or(false)
+}
+
+async fn api_device_config_import(
+    State(state): State<AppState>,
+    Json(req): Json<DeviceConfigImportApiRequest>,
+) -> Response {
+    let import_req = device_config::DeviceConfigImportRequest {
+        device_name: req.device_name,
+        file_name: req.file_name,
+        content: req.content,
+        ext: req.ext,
+    };
+    match device_config::import_device_config(&state.data_dir, &import_req) {
+        Ok(mut res) => {
+            if api_lang_en(&req.lang) {
+                res.lang = "en".to_string();
+                if let Some(diff) = res.diff.as_ref() {
+                    let compared = diff
+                        .get("compared_file")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("-");
+                    let added = diff.pointer("/stats/added").and_then(|v| v.as_u64()).unwrap_or(0);
+                    let removed = diff.pointer("/stats/removed").and_then(|v| v.as_u64()).unwrap_or(0);
+                    let unchanged = diff.pointer("/stats/unchanged").and_then(|v| v.as_u64()).unwrap_or(0);
+                    res.diff_summary = format!(
+                        "Baseline vs {compared}: +{added} added / -{removed} removed / {unchanged} unchanged"
+                    );
+                } else {
+                    res.diff_summary =
+                        "Saved as Diff baseline; no other snapshot available to compare".to_string();
+                }
+            }
+            (StatusCode::OK, Json(res)).into_response()
+        }
+        Err(e) => json_error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn api_device_config_export(
+    State(state): State<AppState>,
+    Json(req): Json<DeviceConfigExportApiRequest>,
+) -> Response {
+    let export_req = device_config::DeviceConfigExportRequest {
+        device_name: req.device_name,
+        content: req.content,
+        ext: req.ext,
+        source_label: req.source_label,
+    };
+    match device_config::export_device_config(&state.data_dir, &export_req) {
+        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
+        Err(e) => json_error(StatusCode::BAD_REQUEST, e),
+    }
 }
 
 async fn api_settings_ai_get(State(state): State<AppState>) -> Response {
@@ -1014,6 +1250,18 @@ pub fn build_router(state: AppState) -> Router {
             "/api/settings/update",
             get(api_settings_update_get).post(api_settings_update_save),
         )
+        .route("/api/import/preview", post(api_import_preview))
+        .route("/api/import/template", get(api_import_template))
+        .route(
+            "/api/settings/portable/export",
+            post(api_settings_portable_export),
+        )
+        .route(
+            "/api/settings/portable/import",
+            post(api_settings_portable_import),
+        )
+        .route("/api/device-config/import", post(api_device_config_import))
+        .route("/api/device-config/export", post(api_device_config_export))
         .route("/api/ai/test", post(api_ai_test))
         .route("/api/ai/plan", post(api_ai_plan))
         .route("/api/ai/investigate", post(api_ai_investigate))
@@ -2050,5 +2298,275 @@ mod tests {
         assert!(update_v["has_update"].is_boolean());
         assert!(update_v["offline"].is_boolean());
         assert!(!update_v["message"].as_str().unwrap_or("").is_empty());
+    }
+
+    #[tokio::test]
+    async fn api_import_template_and_preview_roundtrip() {
+        let state = test_state();
+        let app = build_router(state.clone());
+
+        let (status, tpl_v) = call_json(
+            app.clone(),
+            Request::builder()
+                .uri("/api/import/template")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(tpl_v["ok"], true);
+        assert_eq!(tpl_v["file_name"], "SwitchKit-Import-Template.xlsx");
+        let dl_url = tpl_v["download_url"].as_str().expect("template download url");
+        let (status, headers, bytes) = call_raw(
+            app.clone(),
+            Request::builder()
+                .uri(dl_url)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .contains("spreadsheetml"));
+        assert!(bytes.starts_with(b"PK"));
+        assert!(bytes.len() > 1000);
+
+        // 通过 /api/import/preview 重新解析刚下载的模板
+        let b64 = ops::encode_base64(&bytes);
+        let (status, preview) = post_json(
+            app.clone(),
+            "/api/import/preview",
+            json!({
+                "files": [{ "name": "template.xlsx", "data_base64": b64 }]
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(preview["ok"], true);
+        let tables = preview["tables"].as_array().unwrap();
+        assert_eq!(tables.len(), 3);
+        let types: Vec<&str> = tables
+            .iter()
+            .map(|t| t["sheet_type"].as_str().unwrap_or(""))
+            .collect();
+        assert_eq!(types, vec!["devices", "vlans", "ports"]);
+        assert_eq!(tables[0]["row_count"], 2);
+        assert_eq!(tables[1]["row_count"], 2);
+        assert_eq!(tables[2]["row_count"], 2);
+        assert_eq!(tables[0]["records"][0]["hostname"], "CORE-SW1");
+        assert_eq!(tables[1]["records"][0]["name"], "OFFICE");
+        assert_eq!(tables[2]["records"][0]["type"], "trunk");
+
+        // 空文件列表与非法 base64 均返回 400
+        let (status, empty_v) = post_json(app.clone(), "/api/import/preview", json!({ "files": [] })).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(empty_v["ok"], false);
+        let (status, bad_v) = post_json(
+            app.clone(),
+            "/api/import/preview",
+            json!({ "files": [{ "name": "bad.xlsx", "data_base64": "!!!not-base64!!!" }] }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(bad_v["ok"], false);
+    }
+
+    #[tokio::test]
+    async fn api_portable_settings_export_import_redaction_roundtrip() {
+        let state = test_state();
+        let app = build_router(state.clone());
+        let secret = "SERVER_TEST_SECRET_KEY_4321";
+        let (status, saved_v) = post_json(
+            app.clone(),
+            "/api/settings/ai",
+            json!({
+                "action": "upsert",
+                "active_profile": "portable-a",
+                "profile": {
+                    "id": "portable-a",
+                    "name": "配置A",
+                    "provider": "custom",
+                    "base_url": "https://ai.example.invalid/v1",
+                    "model": "demo-model",
+                    "api_key": secret,
+                    "timeout_sec": 25,
+                    "allow_empty_key": false
+                }
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(saved_v["profiles"][0]["has_key"], true);
+
+        let (status, export_v) = post_json(
+            app.clone(),
+            "/api/settings/portable/export",
+            json!({
+                "ui": {
+                    "lang": "en",
+                    "theme": "dark",
+                    "log_highlight": false,
+                    "custom_snippets": { "huawei_vrp": [{ "label": "碎", "command": "display clock" }] },
+                    "handover_meta": { "client_name": "甲方A", "show_footer_brand": false }
+                }
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(export_v["ok"], true);
+        assert_eq!(export_v["profile_count"], 1);
+        let export_text = export_v.to_string();
+        assert!(!export_text.contains(secret), "export response must not leak api key");
+        assert!(!export_text.contains("api_key"));
+        let content = export_v["content"].as_str().expect("export content");
+        assert!(!content.contains(secret));
+        let file_name = export_v["file_name"].as_str().unwrap();
+        assert!(file_name.starts_with("SwitchKit-Settings-"));
+        assert!(file_name.ends_with(".json"));
+        let dl_url = export_v["download_url"].as_str().unwrap();
+        assert!(dl_url.starts_with("/api/download?kind=portable&file="));
+        let (status, headers, dl_bytes) = call_raw(
+            app.clone(),
+            Request::builder().uri(dl_url).body(Body::empty()).unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .contains("application/json"));
+        assert_eq!(String::from_utf8_lossy(&dl_bytes), content);
+
+        // 覆盖下载 kind 校验：portable 只允许 .json
+        let (status, bad_dl) = call_json(
+            app.clone(),
+            Request::builder()
+                .uri("/api/download?kind=portable&file=evil.zip")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(bad_dl["ok"], false);
+
+        // 导入回本地：密钥字段为空，必须保留本地密钥
+        let (status, import_v) = post_json(
+            app.clone(),
+            "/api/settings/portable/import",
+            json!({ "settings": serde_json::from_str::<Value>(content).unwrap() }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(import_v["ok"], true);
+        assert_eq!(import_v["profiles_updated"], 1);
+        assert_eq!(import_v["keys_preserved"], 1);
+        assert_eq!(import_v["ui"]["theme"], "dark");
+        assert_eq!(import_v["ui"]["lang"], "en");
+        assert!(!import_v.to_string().contains(secret));
+        let ai_after = ai::load_store(&state.data_dir);
+        let profile = ai_after
+            .profiles
+            .iter()
+            .find(|p| p.id == "portable-a")
+            .unwrap();
+        assert_eq!(profile.api_key, secret, "empty imported key must keep local key");
+        assert_eq!(profile.model, "demo-model");
+        assert_eq!(profile.timeout_sec, 25);
+        assert_eq!(ai_after.active_profile, "portable-a");
+    }
+
+    #[tokio::test]
+    async fn api_device_config_import_and_export_roundtrip() {
+        let state = test_state();
+        let app = build_router(state.clone());
+
+        let (status, export_v) = post_json(
+            app.clone(),
+            "/api/device-config/export",
+            json!({
+                "device_name": "CORE-SW1",
+                "content": "system-view\nvlan 200\n",
+                "ext": "cfg",
+                "source_label": "命令脚本"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(export_v["ok"], true);
+        let file_name = export_v["file_name"].as_str().unwrap();
+        assert!(file_name.starts_with("CORE-SW1_"));
+        assert!(file_name.ends_with(".cfg"));
+        let dl_url = export_v["download_url"].as_str().unwrap();
+        assert!(dl_url.starts_with("/api/download?kind=config&file="));
+        let (status, headers, bytes) = call_raw(
+            app.clone(),
+            Request::builder().uri(dl_url).body(Body::empty()).unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .starts_with("text/plain"));
+        assert_eq!(String::from_utf8_lossy(&bytes), "system-view\nvlan 200\n");
+
+        // 导入本地设备配置作为基线
+        let (status, import_v) = post_json(
+            app.clone(),
+            "/api/device-config/import",
+            json!({
+                "device_name": "CORE-SW1",
+                "file_name": "CORE-SW1-old.cfg",
+                "content": "system-view\nvlan 100\n",
+                "ext": "cfg"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(import_v["ok"], true);
+        assert_eq!(import_v["lines"], 2);
+        assert!(import_v["baseline_file"]
+            .as_str()
+            .unwrap()
+            .starts_with("baseline_"));
+        let baseline_file = import_v["baseline_file"].as_str().unwrap().to_string();
+        assert!(state
+            .data_dir
+            .join("backups")
+            .join(&baseline_file)
+            .is_file());
+
+        // 再次导入，应与已有快照产生 Diff 预览
+        let (status, import2) = post_json(
+            app.clone(),
+            "/api/device-config/import",
+            json!({
+                "device_name": "CORE-SW1",
+                "file_name": "CORE-SW1-new.cfg",
+                "content": "system-view\nvlan 100\nvlan 200\n",
+                "ext": "txt"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(import2["ok"], true);
+        assert!(import2["diff"].is_object(), "diff preview expected");
+        assert_eq!(import2["diff"]["stats"]["added"], 1);
+        assert!(import2["diff_summary"].as_str().unwrap().contains("+1"));
+
+        // 空配置被拒绝
+        let (status, bad_v) = post_json(
+            app.clone(),
+            "/api/device-config/import",
+            json!({ "device_name": "SW", "content": "   " }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(bad_v["ok"], false);
     }
 }

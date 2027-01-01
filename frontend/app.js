@@ -18,6 +18,9 @@ const state = {
   updateSettings: { source: "auto", custom_mirror_prefix: "" },
   logHighlight: localStorage.getItem("switchkit_v2_log_highlight") !== "0",
   editingProfileId: null,
+  importFiles: [],
+  importOverrides: {},
+  importPreview: null,
 };
 
 /* ==================== 0. 界面语言（简体中文 / English） ==================== */
@@ -648,6 +651,73 @@ const I18N_EN = {
   "切换为简体中文界面": "Switch to Simplified Chinese UI",
   "切换为英文界面": "Switch to English UI",
   "界面语言切换": "UI language",
+  // v2.3.0 导入导出与桌面端导航搜索入口条
+  "下载导入模板": "Download Import Template",
+  "支持多表 .xlsx 或一个/多个 .csv（自动识别 UTF-8 / GBK 编码）": "Supports multi-sheet .xlsx or one/multiple .csv files (auto-detects UTF-8 / GBK)",
+  "导入 Excel / CSV": "Import Excel / CSV",
+  "下载标准多表 .xlsx 导入模板（设备清单 / VLAN规划 / 端口映射）": "Download standard multi-sheet .xlsx import template (Devices / VLANs / Ports)",
+  "表格导入预览（.xlsx 多工作表 / 多 CSV 批量）": "Table Import Preview (multi-sheet .xlsx / batch .csv)",
+  "等待解析...": "Parsing...",
+  "重新选择文件": "Choose Files Again",
+  "取消": "Cancel",
+  "确认以下识别结果后再写入：可对每个工作表手动切换归类（设备清单 / VLAN 规划 / 端口映射），带字段告警的行将被跳过并在下方标注。": "Review the recognized results before writing: you can switch the category of each worksheet manually (Devices / VLANs / Ports); rows with field warnings are skipped and marked below.",
+  "新建槽位文件名，如 b3_import.xlsx.json": "New slot file name, e.g. b3_import.xlsx.json",
+  "导入到新槽位": "Import to New Slot",
+  "合并到当前方案": "Merge into Current Plan",
+  "设备清单": "Devices",
+  "VLAN 规划": "VLANs",
+  "端口映射": "Ports",
+  "未识别": "Unrecognized",
+  "设备配置文本导入 / 导出 (.cfg / .txt)": "Device Config Import / Export (.cfg / .txt)",
+  "支持导入本地配置文件作为 Diff 基线，或将当前采集 / 待下发命令脚本一键导出": "Import a local config file as Diff baseline, or export the collected device config / command script in one click",
+  "导入设备配置文本（Diff 基线）": "Import Device Config (Diff Baseline)",
+  "选择本地交换机配置文件，保存为基线快照并与最近快照自动生成 Diff 预览。": "Choose a local switch config file to save as a baseline snapshot and auto-generate a Diff preview against the latest snapshot.",
+  "设备名称，如 CORE-SW1": "Device name, e.g. CORE-SW1",
+  "选择 .cfg / .txt": "Choose .cfg / .txt",
+  "导出当前设备配置 / 命令脚本": "Export Current Device Config / Command Script",
+  "将最近采集的设备运行配置，或当前待下发 CLI 命令脚本导出为 .cfg / .txt（文件名自动带设备名与时间戳）。": "Export the latest collected running config or the current CLI command script as .cfg / .txt (file name includes device name and timestamp).",
+  "设备名（可选）": "Device name (optional)",
+  "导出当前采集配置": "Export Collected Config",
+  "导出命令脚本": "Export Command Script",
+  "个人设置脱敏迁移 (JSON)": "Portable Settings Migration (JSON)",
+  "导出界面语言、主题、AI Base URL / 模型名与常用偏好；绝不包含真实 API Key、SSH 密码或私钥": "Export UI language, theme, AI Base URL / model name and preferences; never includes real API keys, SSH passwords or private keys",
+  "导出便携设置": "Export Portable Settings",
+  "导出便携设置 (.json)": "Export Portable Settings (.json)",
+  "导出文件自动置空 / 省略所有密钥字段；导入到新环境后请手动补填 API Key。": "Exported files omit all key fields; enter your API key manually in the new environment.",
+  "导入便携设置": "Import Portable Settings",
+  "导入便携设置 (JSON)": "Import Portable Settings (JSON)",
+  "选择便携设置 .json": "Choose Portable Settings .json",
+  "导入时若文件中的密钥字段为空，将保留本地已有密钥，不会误覆盖。": "If a key field in the imported file is empty, existing local keys are kept and never overwritten.",
+  "文件级提示：": "File-level warning: ",
+  "字段告警：": "Field warnings: ",
+  "归类：": "Category: ",
+  "该工作表暂无可用记录，请手动选择归类后重新解析。": "No usable records in this worksheet; pick a category to re-parse.",
+  "正在解析表格与识别编码...": "Parsing sheets and detecting encoding...",
+  "识别结果为空，暂无可导入的记录（请检查归类或表头）": "No records to import (check category or headers)",
+  "请先选择并解析导入文件": "Select and parse import files first",
+  "请先打开一个方案槽位": "Open a plan slot first",
+  "合并保存失败": "Failed to merge and save",
+  "导入到新槽位失败": "Failed to import into new slot",
+  "当前命令清单为空，无法导出": "Command list is empty; nothing to export",
+  "尚未采集到设备运行配置，请先在「连接与摸底」执行只读摸底，或先完成一次预演/下发": "No running config collected yet; run a read-only discovery first or complete a dry run/apply",
+  "读取文件失败": "Failed to read file",
+  "导入失败": "Import failed",
+  "导出失败": "Export failed",
+  "已导出": "Exported",
+  "基线已保存": "Baseline saved",
+  "下载": "Download",
+  "已下载标准导入模板": "Standard import template downloaded",
+  "表格导入方案": "Table Import Plan",
+  "解析导入文件失败": "Failed to parse import files",
+  "请选择 .xlsx 或 .csv 文件": "Please select .xlsx or .csv files",
+  "生成导入模板失败": "Failed to generate import template",
+  "导入设备配置失败": "Failed to import device config",
+  "命令脚本": "Command Script",
+  "采集配置": "Collected Config",
+  "尚未采集或填写可导出的设备配置，请先执行只读摸底": "No device config available to export; run a read-only discovery first",
+  "导出设备配置失败": "Failed to export device config",
+  "导出便携设置失败": "Failed to export portable settings",
+  "导入便携设置失败": "Failed to import portable settings",
 };
 // 带插值的动态文案：[中文分段数组, 英文分段数组]；分段之间按顺序填入运行时变量。
 const I18N_PATTERNS = [
@@ -791,6 +861,14 @@ const I18N_PATTERNS = [
   [["发现新版本 ", ""], ["New version available: ", ""]],
   [["（当前/历史提示符命中 when_prompt_regex）"], [" (current/history prompt matched when_prompt_regex)"]],
   [["当前/历史提示符命中 when_prompt_regex"], ["current/history prompt matched when_prompt_regex"]],
+  [["识别到 ", " 个工作表 / ", " 条记录"], ["Recognized ", " sheets / ", " records"]],
+  [["", " 条记录"], ["", " records"]],
+  [["已导出 ", ""], ["Exported ", ""]],
+  [["已导入到新槽位 ", "（", " 台设备 / ", " 个 VLAN）"], ["Imported to new slot ", " (", " devices / ", " VLANs)"]],
+  [["已合并到当前方案：新增 ", " 台设备 / ", " 个 VLAN"], ["Merged into current plan: added ", " devices / ", " VLANs"]],
+  [["已导入设备配置基线 ", ""], ["Imported device config baseline ", ""]],
+  [["已导出脱敏便携设置 ", ""], ["Exported sanitized portable settings ", ""]],
+  [["", " · ", " 个模型配置 · 已脱敏"], ["", " · ", " model profiles · sanitized"]],
 ];
 
 
@@ -1756,6 +1834,559 @@ async function loadPlans(keepActive = true) {
   if (state.slots.length > 0) {
     await openPlanFile(state.slots[0].file);
   }
+}
+
+/* ==================== 4.1 多表 Excel / CSV 导入与标准模板（v2.3.0） ==================== */
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  const chunk = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function importSheetKey(t) {
+  return `${t.file}|${t.sheet}`;
+}
+
+function sheetTypeLabel(type) {
+  const map = { devices: "设备清单", vlans: "VLAN 规划", ports: "端口映射", unknown: "未识别" };
+  return map[type] || "未识别";
+}
+
+function buildPlanFromImport(preview) {
+  const plan = {
+    project: "表格导入方案",
+    site: "",
+    updated: todayDateStr(),
+    management_vlan: 99,
+    vlans: [],
+    devices: [],
+    links: [],
+  };
+  const vlanSet = new Map();
+  const devMap = new Map();
+  const devices = [];
+  const vlans = [];
+  const portRecords = [];
+
+  for (const t of preview.tables || []) {
+    if (t.sheet_type === "vlans") {
+      for (const r of t.records || []) {
+        const id = Number(r.id);
+        if (!id || vlanSet.has(id)) continue;
+        const v = {
+          id,
+          name: r.name || "",
+          subnet: r.subnet || "",
+          gateway: r.gateway || "",
+          note: r.note || "",
+        };
+        vlanSet.set(id, v);
+        vlans.push(v);
+      }
+    } else if (t.sheet_type === "devices") {
+      for (const r of t.records || []) {
+        const key = String(r.id || r.hostname || "").toLowerCase();
+        if (!key || devMap.has(key)) continue;
+        const d = {
+          id: r.id || key,
+          hostname: r.hostname || r.id || key,
+          role: r.role || "access",
+          vendor: r.vendor || "huawei_vrp",
+          model: r.model || "",
+          mgmt_ip: r.mgmt_ip || "",
+        };
+        if (r.mgmt_mask) d.mgmt_mask = r.mgmt_mask;
+        if (r.default_gw) d.default_gw = r.default_gw;
+        if (r.baud) d.baud = Number(r.baud);
+        devMap.set(key, d);
+        devices.push(d);
+      }
+    } else if (t.sheet_type === "ports") {
+      for (const r of t.records || []) portRecords.push(r);
+    }
+  }
+
+  // 端口映射挂到匹配的设备（按 hostname / id 不区分大小写）；设备不存在时自动补建
+  for (const r of portRecords) {
+    const key = String(r.device || "").trim().toLowerCase();
+    let dev = devMap.get(key);
+    if (!dev && key) {
+      dev = {
+        id: key.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "device-" + (devices.length + 1),
+        hostname: r.device,
+        role: "access",
+        vendor: "huawei_vrp",
+        model: "",
+        mgmt_ip: "",
+      };
+      devMap.set(key, dev);
+      devices.push(dev);
+    }
+    if (!dev) continue;
+    if (r.type === "trunk") {
+      if (!Array.isArray(dev.trunks)) dev.trunks = [];
+      const dup = dev.trunks.some((t) => t.port === r.port);
+      if (!dup) {
+        dev.trunks.push({
+          port: r.port,
+          allow_vlans: Array.isArray(r.allow_vlans) ? r.allow_vlans : [],
+          desc: r.desc || "",
+        });
+      }
+    } else {
+      if (!Array.isArray(dev.access)) dev.access = [];
+      const dup = dev.access.some((a) => a.ports === r.port && a.vlan === r.vlan);
+      if (!dup) {
+        dev.access.push({ ports: r.port, vlan: Number(r.vlan) || 1, desc: r.desc || "" });
+      }
+    }
+  }
+
+  plan.vlans = vlans;
+  plan.devices = devices;
+  return plan;
+}
+
+function renderImportPreview() {
+  const box = document.getElementById("importPreviewBox");
+  const meta = document.getElementById("tabularImportMeta");
+  const preview = state.importPreview;
+  if (!box) return;
+  if (!preview) {
+    box.innerHTML = "";
+    if (meta) meta.textContent = "等待解析...";
+    return;
+  }
+  const tables = preview.tables || [];
+  const totalRows = tables.reduce((s, t) => s + (t.row_count || 0), 0);
+  if (meta) {
+    meta.textContent = `识别到 ${tables.length} 个工作表 / ${totalRows} 条记录`;
+  }
+  const typeOptions = ["devices", "vlans", "ports"];
+  const globalWarn = (preview.warnings || []).length
+    ? `<div class="finding-row warn mb-10"><strong>文件级提示：</strong>${esc((preview.warnings || []).join("；"))}</div>`
+    : "";
+  box.innerHTML =
+    globalWarn +
+    tables
+      .map((t, ti) => {
+        const key = importSheetKey(t);
+        const type = state.importOverrides[key] || t.sheet_type || "unknown";
+        const warns = (t.warnings || []).length
+          ? `<div class="finding-row warn mt-6"><strong>字段告警：</strong>${esc((t.warnings || []).join("；"))}</div>`
+          : "";
+        const rows = (t.records || []).slice(0, 8);
+        const cols = t.columns && t.columns.length ? t.columns : t.headers || [];
+        const previewTable = rows.length
+          ? `<div class="import-preview-table-wrap"><table class="import-preview-table"><thead><tr>${cols
+              .map((c) => `<th>${esc(c)}</th>`)
+              .join("")}</tr></thead><tbody>${rows
+              .map(
+                (r) =>
+                  `<tr>${cols
+                    .map((c) => {
+                      const v = r[c];
+                      return `<td>${esc(Array.isArray(v) ? v.join(",") : v ?? "")}</td>`;
+                    })
+                    .join("")}</tr>`
+              )
+              .join("")}</tbody></table></div>`
+          : `<div class="muted mt-6">该工作表暂无可用记录，请手动选择归类后重新解析。</div>`;
+        return `<div class="asset-transfer-card mb-10" data-import-table="${ti}">
+          <div class="row-gap">
+            <strong>${esc(t.file)} / ${esc(t.sheet)}</strong>
+            <span class="tag ${type === "unknown" ? "tag-warn" : "tag-ok"}">${(t.row_count || 0)} 条记录</span>
+            <label class="row-gap muted">归类：
+              <select class="import-sheet-select" data-import-type="${ti}">
+                ${typeOptions
+                  .map((opt) => `<option value="${opt}" ${opt === type ? "selected" : ""}>${sheetTypeLabel(opt)}</option>`)
+                  .join("")}
+              </select>
+            </label>
+          </div>
+          ${warns}
+          ${previewTable}
+        </div>`;
+      })
+      .join("");
+
+  box.querySelectorAll("[data-import-type]").forEach((sel) => {
+    sel.addEventListener("change", async () => {
+      const ti = Number(sel.dataset.importType);
+      const t = tables[ti];
+      if (!t) return;
+      const key = importSheetKey(t);
+      state.importOverrides[key] = sel.value;
+      await parseImportPreview();
+    });
+  });
+}
+
+async function parseImportPreview() {
+  if (!state.importFiles.length) return;
+  const payload = {
+    files: state.importFiles,
+    overrides: state.importOverrides,
+  };
+  const box = document.getElementById("importPreviewBox");
+  if (box) box.innerHTML = `<span class="muted">正在解析表格与识别编码...</span>`;
+  const res = await api("/api/import/preview", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    state.importPreview = null;
+    if (box) box.innerHTML = `<div class="finding-row critical">${esc(res.error || "解析导入文件失败")}</div>`;
+    return;
+  }
+  state.importPreview = res;
+  renderImportPreview();
+}
+
+async function handleTabularFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  const valid = files.filter((f) => /\.(xlsx|csv)$/i.test(f.name));
+  if (!valid.length) {
+    toast("请选择 .xlsx 或 .csv 文件", true);
+    return;
+  }
+  const entries = [];
+  for (const f of valid) {
+    const buf = await f.arrayBuffer();
+    entries.push({ name: f.name, data_base64: arrayBufferToBase64(buf) });
+  }
+  state.importFiles = entries;
+  state.importOverrides = {};
+  document.getElementById("tabularImportCard").classList.remove("hidden");
+  await parseImportPreview();
+}
+
+function openImportFilePicker() {
+  document.getElementById("importTabularFileInput")?.click();
+}
+
+function base64ToText(b64) {
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder("utf-8").decode(bytes);
+  } catch {
+    return "";
+  }
+}
+
+async function downloadTemplateXlsx() {
+  const res = await api("/api/import/template");
+  if (!res.ok) {
+    toast(res.error || "生成导入模板失败", true);
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = res.download_url;
+  a.download = res.file_name || "SwitchKit-Import-Template.xlsx";
+  a.click();
+  toast(t("已下载标准导入模板", "Standard import template downloaded"));
+}
+
+/* ==================== 4.2 设备配置文本导入导出（.cfg / .txt） ==================== */
+function currentCollectedConfig() {
+  const d = state.lastApply;
+  if (d && (d.after_cfg || d.before_cfg)) {
+    return {
+      content: d.after_cfg || d.before_cfg,
+      name: state.lastApply.vendor_id || "device",
+    };
+  }
+  const disc = state.lastDiscover;
+  if (disc && disc.config_text) {
+    return {
+      content: disc.config_text,
+      name: disc.hostname || disc.prompt || "device",
+    };
+  }
+  return null;
+}
+
+async function applyImportPreviewToPlan() {
+  const preview = state.importPreview;
+  if (!preview) {
+    toast("请先选择并解析导入文件", true);
+    return;
+  }
+  if (state.importFiles.length) {
+    // 使用最新归类覆盖重新解析一次，确保与界面选择一致
+    const re = await api("/api/import/preview", {
+      method: "POST",
+      body: JSON.stringify({ files: state.importFiles, overrides: state.importOverrides }),
+    });
+    if (!re.ok) {
+      toast(re.error || "解析导入文件失败", true);
+      return;
+    }
+    state.importPreview = re;
+    renderImportPreview();
+  }
+  const plan = buildPlanFromImport(state.importPreview);
+  if (!plan.vlans.length && !plan.devices.length) {
+    toast("识别结果为空，暂无可导入的记录（请检查归类或表头）", true);
+    return;
+  }
+  return plan;
+}
+
+async function applyImportToNewSlot() {
+  const plan = await applyImportPreviewToPlan();
+  if (!plan) return;
+  let name = document.getElementById("importTargetPlanName").value.trim();
+  if (!name) {
+    const base = (state.importFiles[0]?.name || "import").replace(/\.[^.]+$/, "");
+    name = `${base}_${Date.now() % 100000}.json`;
+  }
+  if (!name.toLowerCase().endsWith(".json")) name += ".json";
+  plan.project = name.replace(/\.json$/i, "");
+  const res = await api("/api/plans", { method: "POST", body: JSON.stringify({ file: name, plan }) });
+  if (!res.ok) {
+    toast(res.error || "导入到新槽位失败", true);
+    return;
+  }
+  state.activePlanFile = res.file;
+  await Promise.all([loadHealth(), loadPlans(true)]);
+  await openPlanFile(res.file);
+  resetImportPreview();
+  toast(`已导入到新槽位 ${res.file}（${plan.devices.length} 台设备 / ${plan.vlans.length} 个 VLAN）`);
+}
+
+async function applyImportMergeToCurrent() {
+  if (!state.activePlanFile || !state.planObj) {
+    toast("请先打开一个方案槽位", true);
+    return;
+  }
+  const imported = await applyImportPreviewToPlan();
+  if (!imported) return;
+  let current;
+  try {
+    current = JSON.parse(document.getElementById("planJsonEditor").value);
+  } catch {
+    current = state.planObj;
+  }
+  if (!Array.isArray(current.vlans)) current.vlans = [];
+  if (!Array.isArray(current.devices)) current.devices = [];
+  const existVlanIds = new Set(current.vlans.map((v) => Number(v.id)));
+  let addedVlans = 0;
+  for (const v of imported.vlans) {
+    if (!existVlanIds.has(Number(v.id))) {
+      current.vlans.push(v);
+      existVlanIds.add(Number(v.id));
+      addedVlans += 1;
+    }
+  }
+  const existDevKeys = new Set(current.devices.map((d) => String(d.id || d.hostname || "").toLowerCase()));
+  let addedDevices = 0;
+  for (const d of imported.devices) {
+    const key = String(d.id || d.hostname || "").toLowerCase();
+    if (!key || existDevKeys.has(key)) continue;
+    current.devices.push(d);
+    existDevKeys.add(key);
+    addedDevices += 1;
+  }
+  const res = await api("/api/plans", {
+    method: "POST",
+    body: JSON.stringify({ file: state.activePlanFile, text: JSON.stringify(current, null, 2) }),
+  });
+  if (!res.ok) {
+    toast(res.error || "合并保存失败", true);
+    return;
+  }
+  state.planObj = current;
+  document.getElementById("planJsonEditor").value = JSON.stringify(current, null, 2);
+  syncVisualFromPlanObj();
+  await Promise.all([loadHealth(), loadPlans(true)]);
+  resetImportPreview();
+  toast(`已合并到当前方案：新增 ${addedDevices} 台设备 / ${addedVlans} 个 VLAN`);
+}
+
+function resetImportPreview() {
+  state.importFiles = [];
+  state.importOverrides = {};
+  state.importPreview = null;
+  const card = document.getElementById("tabularImportCard");
+  if (card) card.classList.add("hidden");
+  const box = document.getElementById("importPreviewBox");
+  if (box) box.innerHTML = "";
+}
+
+async function importDeviceConfigFile(file) {
+  if (!file) return;
+  const text = await file.text();
+  const device_name = document.getElementById("deviceCfgImportName").value.trim();
+  const res = await api("/api/device-config/import", {
+    method: "POST",
+    body: JSON.stringify({
+      device_name,
+      file_name: file.name,
+      content: text,
+      ext: file.name.toLowerCase().endsWith(".txt") ? "txt" : "cfg",
+    }),
+  });
+  const box = document.getElementById("deviceCfgImportResult");
+  if (!res.ok) {
+    box.innerHTML = `<span class="tag tag-crit">导入失败</span> <span class="ml-8">${esc(res.error || "")}</span>`;
+    toast(res.error || "导入设备配置失败", true);
+    return;
+  }
+  box.innerHTML = `<div class="finding-row"><span class="tag tag-ok">基线已保存</span> <code class="ml-8">${esc(res.baseline_file)}</code><div class="muted mt-6">${esc(res.diff_summary || "")}（${res.lines} 行 / ${res.chars} 字符）</div></div>`;
+  if (res.diff && res.diff.ok) {
+    renderDiffReport(res.diff);
+  }
+  await refreshBackupsList();
+  toast(`已导入设备配置基线 ${res.baseline_file}`);
+}
+
+async function exportDeviceConfigFrom(content, deviceName, sourceLabel) {
+  if (!content || !content.trim()) {
+    toast(sourceLabel === "命令脚本" ? "当前命令清单为空，无法导出" : "尚未采集或填写可导出的设备配置，请先执行只读摸底", true);
+    return;
+  }
+  const ext = document.getElementById("deviceCfgExportFormat").value || "cfg";
+  const res = await api("/api/device-config/export", {
+    method: "POST",
+    body: JSON.stringify({
+      device_name: deviceName || "",
+      content,
+      ext,
+      source_label: sourceLabel,
+    }),
+  });
+  const box = document.getElementById("deviceCfgExportResult");
+  if (!res.ok) {
+    box.innerHTML = `<span class="tag tag-crit">导出失败</span> <span class="ml-8">${esc(res.error || "")}</span>`;
+    toast(res.error || "导出设备配置失败", true);
+    return;
+  }
+  box.innerHTML = `<div class="finding-row"><span class="tag tag-ok">已导出</span> <code class="ml-8">${esc(res.file_name)}</code> <a class="btn btn-xs ml-8" href="${esc(res.download_url)}" download="${esc(res.file_name)}">下载</a></div>`;
+  const a = document.createElement("a");
+  a.href = res.download_url;
+  a.download = res.file_name;
+  a.click();
+  toast(`已导出 ${res.file_name}`);
+}
+
+/* ==================== 4.3 个人设置脱敏迁移（JSON） ==================== */
+function collectLocalPortableUi() {
+  let customSnippets = {};
+  try {
+    customSnippets = JSON.parse(localStorage.getItem("switchkit_v2_custom_snippets") || "{}");
+  } catch {}
+  let handoverMeta = {};
+  try {
+    handoverMeta = JSON.parse(localStorage.getItem("switchkit_v2_handover_meta") || "{}");
+  } catch {}
+  return {
+    lang: state.lang === "en" ? "en" : "zh-CN",
+    theme: localStorage.getItem("switchkit_v2_theme_pref") || "system",
+    log_highlight: state.logHighlight,
+    custom_snippets: customSnippets,
+    handover_meta: handoverMeta,
+  };
+}
+
+async function exportPortableSettings() {
+  const res = await api("/api/settings/portable/export", {
+    method: "POST",
+    body: JSON.stringify({ ui: collectLocalPortableUi() }),
+  });
+  const hint = document.getElementById("portableExportHint");
+  if (!res.ok) {
+    hint.textContent = res.error || "导出失败";
+    toast(res.error || "导出便携设置失败", true);
+    return;
+  }
+  hint.textContent = `${res.file_name} · ${res.profile_count} 个模型配置 · 已脱敏`;
+  const a = document.createElement("a");
+  a.href = res.download_url;
+  a.download = res.file_name;
+  a.click();
+  toast(`已导出脱敏便携设置 ${res.file_name}`);
+}
+
+function applyPortableUi(ui) {
+  if (!ui) return;
+  if (ui.theme && ["system", "light", "dark"].includes(ui.theme)) {
+    setThemePreference(ui.theme);
+  }
+  if (typeof ui.log_highlight === "boolean") {
+    applyLogHighlightMode(ui.log_highlight);
+  }
+  if (ui.custom_snippets && typeof ui.custom_snippets === "object") {
+    try {
+      localStorage.setItem("switchkit_v2_custom_snippets", JSON.stringify(ui.custom_snippets));
+    } catch {}
+  }
+  if (ui.handover_meta && typeof ui.handover_meta === "object") {
+    try {
+      const prev = JSON.parse(localStorage.getItem("switchkit_v2_handover_meta") || "{}");
+      localStorage.setItem("switchkit_v2_handover_meta", JSON.stringify({ ...prev, ...ui.handover_meta }));
+    } catch {}
+  }
+  if (ui.lang && (ui.lang === "en" || ui.lang === "zh-CN")) {
+    const target = ui.lang === "en" ? "en" : "zh-CN";
+    if (state.lang !== target) applyLanguage(target, true);
+  } else if (isEn()) {
+    // 英文模式下导入后重新翻译一次，确保新出现的动态文案为英文
+    translateNode(document.body);
+  }
+  try { renderSnippetsBar(); } catch {}
+  try { loadHandoverMeta(); } catch {}
+  try { rerenderForLanguage(); } catch {}
+}
+
+async function importPortableSettingsFile(file) {
+  if (!file) return;
+  const hint = document.getElementById("portableImportHint");
+  let raw = "";
+  try {
+    raw = await file.text();
+  } catch {
+    hint.textContent = "读取文件失败";
+    return;
+  }
+  const res = await api("/api/settings/portable/import", {
+    method: "POST",
+    body: JSON.stringify({ raw }),
+  });
+  if (!res.ok) {
+    hint.textContent = res.error || "导入失败";
+    toast(res.error || "导入便携设置失败", true);
+    return;
+  }
+  if (res.ai_settings) {
+    state.aiSettings = res.ai_settings;
+    renderAiSettings();
+  }
+  if (res.update_source) {
+    state.updateSettings = {
+      source: res.update_source,
+      custom_mirror_prefix: res.update_mirror || "",
+    };
+    const sel = document.getElementById("updateSourceSelect");
+    const inp = document.getElementById("updateMirrorInput");
+    if (sel) sel.value = state.updateSettings.source;
+    if (inp) inp.value = state.updateSettings.custom_mirror_prefix;
+    renderUpdateSettingsHint();
+  }
+  applyPortableUi(res.ui);
+  const msg = t(
+    `已导入便携设置：新增 ${res.profiles_added ?? 0} 个配置、更新 ${res.profiles_updated ?? 0} 个配置，保留本地密钥 ${res.keys_preserved ?? 0} 个`,
+    `Imported portable settings: ${res.profiles_added ?? 0} profile(s) added, ${res.profiles_updated ?? 0} updated, ${res.keys_preserved ?? 0} local key(s) preserved`
+  );
+  hint.textContent = msg;
+  toast(msg);
 }
 
 /* ==================== 5. 视图 2：串口、探测与只读摸底 ==================== */
@@ -3072,6 +3703,7 @@ function bindEvents() {
   });
 
   document.getElementById("cmdPaletteTriggerBtn").addEventListener("click", openCommandPalette);
+  document.getElementById("cmdPaletteMobileBtn")?.addEventListener("click", openCommandPalette);
   document.getElementById("cmdPaletteModal").addEventListener("click", (e) => {
     if (e.target.id === "cmdPaletteModal") closeCommandPalette();
   });
@@ -3425,6 +4057,56 @@ function bindEvents() {
   document.getElementById("saveUpdateSettingsBtn").addEventListener("click", saveUpdateSettings);
   document.getElementById("updateSourceSelect").addEventListener("change", renderUpdateSettingsHint);
   document.getElementById("updateMirrorInput").addEventListener("input", renderUpdateSettingsHint);
+
+  // ==================== v2.3.0 导入导出事件绑定 ====================
+  const bindClick = (id, fn) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("click", fn);
+  };
+  bindClick("downloadImportTemplateBtn", downloadTemplateXlsx);
+  bindClick("chooseTabularFilesBtn", openImportFilePicker);
+  bindClick("cancelImportPreviewBtn", resetImportPreview);
+  bindClick("applyImportToNewSlotBtn", applyImportToNewSlot);
+  bindClick("applyImportToCurrentPlanBtn", applyImportMergeToCurrent);
+  const tabularInput = document.getElementById("importTabularFileInput");
+  if (tabularInput) {
+    tabularInput.addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = "";
+      await handleTabularFiles(files);
+    });
+  }
+  const cfgImportInput = document.getElementById("deviceCfgImportInput");
+  if (cfgImportInput) {
+    cfgImportInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      await importDeviceConfigFile(file);
+    });
+  }
+  bindClick("exportCollectedCfgBtn", async () => {
+    const collected = currentCollectedConfig();
+    if (!collected) {
+      toast("尚未采集到设备运行配置，请先在「连接与摸底」执行只读摸底，或先完成一次预演/下发", true);
+      return;
+    }
+    const typedName = document.getElementById("deviceCfgExportName").value.trim();
+    await exportDeviceConfigFrom(collected.content, typedName || collected.name, "采集配置");
+  });
+  bindClick("exportApplyCmdsBtn", async () => {
+    const cmds = getApplyCommandsList().join("\n");
+    const typedName = document.getElementById("deviceCfgExportName").value.trim() || "commands";
+    await exportDeviceConfigFrom(cmds, typedName, "命令脚本");
+  });
+  bindClick("exportPortableSettingsBtn", exportPortableSettings);
+  const portableInput = document.getElementById("importPortableSettingsInput");
+  if (portableInput) {
+    portableInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      await importPortableSettingsFile(file);
+    });
+  }
 }
 
 (async function init() {

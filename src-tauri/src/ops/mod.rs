@@ -103,6 +103,81 @@ pub fn sanitize_file_component(input: &str, fallback: &str, max_chars: usize) ->
     result
 }
 
+/// 标准 Base64 编码（自带实现，零额外依赖；用于文件上传/下载传输）。
+pub fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((input.len() + 2) / 3 * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+/// 标准 Base64 解码（忽略空白字符，严格校验非法字符与填充）。
+pub fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
+    let mut clean: Vec<u8> = Vec::with_capacity(input.len());
+    for b in input.bytes() {
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        let val = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' => 64,
+            _ => return Err(format!("非法 Base64 字符: {}", b as char)),
+        };
+        clean.push(val);
+    }
+    if clean.len() % 4 != 0 {
+        return Err("Base64 长度不是 4 的倍数".to_string());
+    }
+    let mut out = Vec::with_capacity(clean.len() / 4 * 3);
+    for (i, chunk) in clean.chunks(4).enumerate() {
+        let last = i + 1 == clean.len() / 4;
+        let pad = chunk.iter().filter(|&&v| v == 64).count();
+        if pad > 0 && !last {
+            return Err("Base64 填充 '=' 仅允许出现在末尾".to_string());
+        }
+        if pad > 2 {
+            return Err("Base64 填充过多".to_string());
+        }
+        let v0 = chunk[0];
+        let v1 = chunk[1];
+        if v0 == 64 || v1 == 64 {
+            return Err("Base64 数据位置非法".to_string());
+        }
+        let v2 = if chunk[2] == 64 { 0 } else { chunk[2] };
+        let v3 = if chunk[3] == 64 { 0 } else { chunk[3] };
+        let n = ((v0 as u32) << 18) | ((v1 as u32) << 12) | ((v2 as u32) << 6) | v3 as u32;
+        out.push(((n >> 16) & 0xFF) as u8);
+        if chunk[2] != 64 {
+            out.push(((n >> 8) & 0xFF) as u8);
+        }
+        if chunk[3] != 64 {
+            out.push((n & 0xFF) as u8);
+        }
+    }
+    Ok(out)
+}
+
 /// 对查询参数做最小化 UTF-8 百分号编码。
 pub fn url_encode_component(input: &str) -> String {
     let mut out = String::new();

@@ -349,7 +349,7 @@ fn preset_list() -> Vec<AiPreset> {
         .collect()
 }
 
-fn normalize_active(store: &mut AiConfigStore) {
+pub(crate) fn normalize_active(store: &mut AiConfigStore) {
     if store.profiles.is_empty() {
         store.active_profile.clear();
         return;
@@ -372,7 +372,7 @@ pub fn load_store(data_dir: &Path) -> AiConfigStore {
     store
 }
 
-fn save_store(data_dir: &Path, store: &AiConfigStore) -> Result<(), String> {
+pub(crate) fn save_store(data_dir: &Path, store: &AiConfigStore) -> Result<(), String> {
     let path = paths::config_toml_path(data_dir);
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
@@ -431,7 +431,7 @@ pub fn get_settings(data_dir: &Path) -> SettingsAiResponse {
     settings_response(&store, exists)
 }
 
-fn sanitize_id_component(raw: &str) -> String {
+pub(crate) fn sanitize_id_component(raw: &str) -> String {
     let mapped: String = raw
         .trim()
         .to_ascii_lowercase()

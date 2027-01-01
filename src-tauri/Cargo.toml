@@ -21,6 +21,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 async-trait = "0.1"
 axum = "0.8"
+encoding_rs = "0.8"
 mime_guess = "2"
 open = "5"
 regex = "1"

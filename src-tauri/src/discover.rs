@@ -178,6 +178,12 @@ pub struct DiscoverReport {
     pub interfaces_preview: Vec<String>,
     pub vlans_preview: Vec<String>,
     pub steps: Vec<DiscoverStep>,
+    /// 最近采集到的设备运行配置文本（用于一键导出 .cfg / .txt）。
+    #[serde(default)]
+    pub config_text: Option<String>,
+    /// 采集运行配置所使用的只读命令。
+    #[serde(default)]
+    pub config_command: Option<String>,
 }
 
 fn is_unrecognized_output(output: &str) -> bool {
@@ -369,6 +375,8 @@ pub async fn discover_device(
         "show ip interface brief".to_string(),
         "display vlan".to_string(),
         "show vlan brief".to_string(),
+        "display current-configuration".to_string(),
+        "show running-config".to_string(),
     ];
     let mut seen: Vec<String> = commands.iter().map(|c| c.to_ascii_lowercase()).collect();
     for cmd in extra_readonly_cmds {
@@ -482,6 +490,16 @@ pub async fn discover_device(
         .map(|(_, out)| extract_vlan_preview(out))
         .unwrap_or_default();
 
+    let config_pair = recognized_outputs
+        .iter()
+        .rev()
+        .find(|(cmd, out)| {
+            let c = cmd.trim().to_ascii_lowercase();
+            (c == "display current-configuration" || c == "show running-config")
+                && !out.trim().is_empty()
+        })
+        .map(|(cmd, out)| (cmd.trim().to_string(), out.clone()));
+
     let maybe_sanitize = |s: String| -> String {
         if sanitize {
             sanitize_output(&s)
@@ -502,6 +520,10 @@ pub async fn discover_device(
         version_summary: maybe_sanitize_opt(version_summary),
         interfaces_preview: interfaces_raw.into_iter().map(maybe_sanitize).collect(),
         vlans_preview: vlans_raw.into_iter().map(maybe_sanitize).collect(),
+        // 导出用的运行配置保留原始文本（展示用 steps 仍按 sanitize 脱敏），
+        // 与既有 latest_apply.json 的 before_cfg / after_cfg 行为保持一致。
+        config_text: config_pair.as_ref().map(|(_, out)| out.clone()),
+        config_command: config_pair.map(|(cmd, _)| cmd),
         steps,
     })
 }
