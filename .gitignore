@@ -18,6 +18,8 @@ logs/
 # OS junk
 Thumbs.db
 .DS_Store
+__pycache__/
+*.pyc
 
 # Secrets / local AI credentials (never commit)
 config.toml
