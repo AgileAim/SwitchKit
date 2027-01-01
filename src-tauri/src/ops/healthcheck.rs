@@ -23,6 +23,9 @@ pub struct HealthcheckRequest {
     pub categories: Vec<String>,
     #[serde(default)]
     pub keyword: Option<String>,
+    /// 界面语言（"zh-CN" 或 "en"）；"en" 时返回英文分类标题与异常说明。
+    #[serde(default, alias = "uiLang")]
+    pub lang: Option<String>,
 }
 
 impl Default for HealthcheckRequest {
@@ -31,6 +34,7 @@ impl Default for HealthcheckRequest {
             vendor_id: default_vendor_id(),
             categories: Vec::new(),
             keyword: None,
+            lang: None,
         }
     }
 }
@@ -394,6 +398,11 @@ pub async fn run_healthcheck(
         .as_deref()
         .map(str::trim)
         .filter(|k| !k.is_empty());
+    let en = req
+        .lang
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase().starts_with("en"))
+        .unwrap_or(false);
 
     let mut sections: Vec<HealthcheckSection> = Vec::new();
     let mut keyword_hits: Vec<KeywordHit> = Vec::new();
@@ -462,9 +471,35 @@ pub async fn run_healthcheck(
             "warn" => counts.warn += 1,
             _ => counts.ok += 1,
         }
+        if en {
+            for f in &mut findings {
+                f.message = match f.rule.as_str() {
+                    "err_disable" => "Port is in err-disable / error-down state".to_string(),
+                    "crc_fcs_errors" => "Non-zero CRC / FCS errors detected".to_string(),
+                    "poe_abnormal" => "PoE overload / over-current / power denied".to_string(),
+                    "loopback" => "Loopback detected (loopback detected / loopback error)".to_string(),
+                    "rx_power_low" => "Optical module RX power low alarm".to_string(),
+                    "stp_blocking" => "STP port is discarding/blocking (DISCARDING / BLOCKING / BLK)".to_string(),
+                    "fan_or_temperature" => "Fan or temperature alarm".to_string(),
+                    "port_down" => "Port is down / administratively down".to_string(),
+                    _ => f.message.clone(),
+                };
+            }
+        }
         sections.push(HealthcheckSection {
             category: category.clone(),
-            title: title_for(&category).to_string(),
+            title: if en {
+                match category.as_str() {
+                    "ports" => "Port Status Check",
+                    "poe" => "PoE Power Check",
+                    "mac_arp" => "MAC/ARP Table Check",
+                    "stp" => "STP Spanning Tree Check",
+                    _ => "Other Check",
+                }
+                .to_string()
+            } else {
+                title_for(&category).to_string()
+            },
             status: status.to_string(),
             commands_run,
             findings,
@@ -537,6 +572,7 @@ mod tests {
             vendor_id: "huawei_vrp".to_string(),
             categories: vec![],
             keyword: None,
+            lang: None,
         };
         let report = run_healthcheck(&mut mock, &vendors, &req).await.expect("healthcheck ok");
         assert!(report.ok);
@@ -596,6 +632,7 @@ mod tests {
             vendor_id: "huawei_vrp".to_string(),
             categories: vec!["mac_arp".to_string()],
             keyword: Some("00:E0:FC:12:34:56".to_string()),
+            lang: None,
         };
         let report = run_healthcheck(&mut mock, &vendors, &req).await.expect("ok");
         assert_eq!(report.sections.len(), 1);
@@ -611,6 +648,7 @@ mod tests {
             vendor_id: "cisco_ios".to_string(),
             categories: vec!["mac_arp".to_string()],
             keyword: Some("00e0-fc12-3456".to_string()),
+            lang: None,
         };
         let report = run_healthcheck(&mut mock, &vendors, &req).await.expect("ok");
         assert!(report
@@ -623,6 +661,7 @@ mod tests {
             vendor_id: "huawei_vrp".to_string(),
             categories: vec!["mac_arp".to_string()],
             keyword: Some("192.168.10.88".to_string()),
+            lang: None,
         };
         let report = run_healthcheck(&mut mock, &vendors, &req).await.expect("ok");
         assert!(report
@@ -649,6 +688,7 @@ mod tests {
             vendor_id: "huawei_vrp".to_string(),
             categories: vec!["ports".to_string()],
             keyword: None,
+            lang: None,
         };
         let err = run_healthcheck(&mut mock, &[custom], &req)
             .await
@@ -665,6 +705,7 @@ mod tests {
             vendor_id: "cisco_ios".to_string(),
             categories: vec![],
             keyword: None,
+            lang: None,
         };
         let report = run_healthcheck(&mut mock, &vendors, &req).await.expect("ok");
         assert_eq!(report.overall_status, "critical");
@@ -698,7 +739,26 @@ mod tests {
             vendor_id: "huawei_vrp".to_string(),
             categories: vec!["poe".to_string()],
             keyword: None,
+            lang: None,
         };
+        // English locale returns localized section titles and finding messages.
+        let en_req = HealthcheckRequest {
+            vendor_id: "huawei_vrp".to_string(),
+            categories: vec!["ports".to_string()],
+            keyword: None,
+            lang: Some("en".to_string()),
+        };
+        let en_mock = MockTransport::from_name(Some("huawei_two_phase"));
+        let en_report = run_healthcheck(&mut { en_mock }, &vendors, &en_req).await.expect("en ok");
+        assert_eq!(en_report.sections[0].title, "Port Status Check");
+        assert!(en_report.sections[0]
+            .findings
+            .iter()
+            .all(|f| !f.message.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))));
+        assert!(en_report.sections[0]
+            .findings
+            .iter()
+            .any(|f| f.message.contains("err-disable")));
         let report = run_healthcheck(&mut mock, &[custom], &req).await.expect("ok");
         assert_eq!(report.sections[0].commands_run, vec!["display interface brief".to_string()]);
 

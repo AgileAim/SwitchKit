@@ -214,6 +214,8 @@ struct ApplyRequest {
     auto_activate: bool,
     #[serde(default)]
     dry_run: bool,
+    #[serde(default, alias = "uiLang")]
+    lang: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -226,6 +228,8 @@ struct HealthcheckApiRequest {
     categories: Vec<String>,
     #[serde(default)]
     keyword: Option<String>,
+    #[serde(default, alias = "uiLang")]
+    lang: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -552,6 +556,7 @@ async fn api_apply(State(state): State<AppState>, Json(req): Json<ApplyRequest>)
         commands: req.commands,
         auto_activate: req.auto_activate,
         dry_run: req.dry_run,
+        lang: req.lang,
     };
     let result = apply::run_apply(&vendor, &options, transport.as_deref_mut()).await;
     if let Some(t) = transport.as_mut() {
@@ -634,6 +639,7 @@ async fn api_healthcheck(
         vendor_id: vendor.id.clone(),
         categories: req.categories,
         keyword: req.keyword,
+        lang: req.lang,
     };
     let result = ops::healthcheck::run_healthcheck(transport.as_mut(), &vendor_res.vendors, &hc_req).await;
     let _ = transport.close().await;

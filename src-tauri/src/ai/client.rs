@@ -1271,6 +1271,7 @@ pub fn annotate_suggested_commands(
         commands: all_cmds.clone(),
         management_vlan,
         management_ip: None,
+        lang: None,
     });
 
     let mut annotated = Vec::with_capacity(items.len());
@@ -1285,6 +1286,7 @@ pub fn annotate_suggested_commands(
             },
             management_vlan,
             management_ip: None,
+            lang: None,
         });
 
         let mut level = "safe";

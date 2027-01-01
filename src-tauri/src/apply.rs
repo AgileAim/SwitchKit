@@ -14,6 +14,9 @@ pub struct ApplyOptions {
     pub auto_activate: bool,
     #[serde(default)]
     pub dry_run: bool,
+    /// 界面语言（"zh-CN" 或 "en"）；"en" 时生效核验与激活建议返回英文说明。
+    #[serde(default, alias = "uiLang")]
+    pub lang: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -249,6 +252,7 @@ pub fn build_suggestions(
     steps: &[StepLog],
     current_prompt: Option<&str>,
     executed_commands: &[String],
+    en: bool,
 ) -> Vec<ActivationSuggestion> {
     let policy = &vendor.activation_policy;
     let mut suggestions = Vec::new();
@@ -342,7 +346,82 @@ pub fn build_suggestions(
         });
     }
 
+    if en {
+        for s in &mut suggestions {
+            s.reason = localize_suggestion_reason_en(s);
+        }
+    }
     suggestions
+}
+
+/// 将生效建议的 reason 本地化为英文（device_actions / view_rules 的描述来自外置 vendors JSON，中文原文映射为英文）。
+fn localize_suggestion_reason_en(s: &ActivationSuggestion) -> String {
+    let desc_en = |zh: &str| -> String {
+        let map: [(&str, &str); 12] = [
+            ("将 running-config 写入 startup-config", "Write running-config to startup-config"),
+            ("将 running-config 保存到 startup-config", "Save running-config to startup-config"),
+            ("尝试保存当前运行配置", "Attempt to save the current running config"),
+            ("保存当前运行配置至启动文件（强制无交互确认）", "Save the current running config to the startup file (forced, no interactive prompt)"),
+            ("在两阶段提交模式下将候选配置提交至运行配置", "In two-phase commit mode, commit the candidate config to the running config"),
+            ("将当前运行配置保存至启动配置文件", "Save the current running config to the startup configuration file"),
+            ("将当前运行配置保存到启动配置", "Save the current running config to the startup config"),
+            ("将运行配置复制到启动配置以持久化", "Copy the running config to the startup config to persist it"),
+            ("三层口或新启接口完成后通常需执行 no shutdown", "Layer-3 or newly enabled interfaces usually require no shutdown"),
+            ("接口配置完成后检查是否需要 undo shutdown", "After interface configuration, check whether undo shutdown is needed"),
+            ("接口配置完成后确认是否需要 no shutdown / undo shutdown 启用端口", "After interface configuration, confirm whether no shutdown / undo shutdown is needed"),
+            ("接口配置完成后确认是否需要 undo shutdown 启用端口", "After interface configuration, confirm whether undo shutdown is needed"),
+        ];
+        for (zh_key, en_val) in map {
+            if zh.trim() == zh_key {
+                return en_val.to_string();
+            }
+        }
+        if zh.contains("接口配置完成后确认是否需要 no shutdown 启用端口") {
+            return "After interface configuration, confirm whether no shutdown is needed".to_string();
+        }
+        zh.to_string()
+    };
+
+    let prompt_suffix = "（当前/历史提示符命中 when_prompt_regex）";
+    let prompt_hint_en = " (current/history prompt matched when_prompt_regex)";
+    let cleaned = s.reason.replace(prompt_suffix, "");
+    if s.reason.contains("已匹配视图规则") {
+        let mut note_en = String::new();
+        if let Some(pos) = s.reason.find('：') {
+            let note = s.reason[pos + 3..].trim();
+            let note_map: [(&str, &str); 6] = [
+                ("退出配置视图或下发完毕时，若提示符含未提交标记或存在策略未应用，提示人工确认补发", "On exiting the config view or after apply, prompt for manual confirmation to resend if the prompt shows an uncommitted marker or a policy is unapplied"),
+                ("Cisco 部分版本 VLAN 创建/改名在退出 config-vlan 视图后才提交生效", "On some Cisco versions, VLAN create/rename is committed only after exiting the config-vlan view"),
+                ("VLAN 配置建议退出视图后核验运行配置", "After VLAN configuration, exit the view and verify the running config"),
+                ("部分策略/QoS 视图需应用绑定或退出视图后才生效", "Some policy/QoS views take effect only after applying a binding or exiting the view"),
+                ("VLAN 创建/改名建议退出 config-vlan 视图后再核验", "After creating/renaming a VLAN, exit the config-vlan view before verifying"),
+                ("Cisco 部分版本 VLAN 创建/改名在退出 config-vlan 视图后才提交生效", "On some Cisco versions, VLAN create/rename is committed only after exiting the config-vlan view"),
+            ];
+            for (zh_key, en_val) in note_map {
+                if note == zh_key {
+                    note_en = en_val.to_string();
+                    break;
+                }
+            }
+        }
+        if !note_en.is_empty() {
+            return format!(
+                "Matched view rule '{}' ({}): {}",
+                s.id, s.scope_or_stage, note_en
+            );
+        }
+        return format!(
+            "Matched view rule '{}' ({}); activation actions are still missing: {}",
+            s.id,
+            s.scope_or_stage,
+            s.suggested_commands.join(" / ")
+        );
+    }
+    let base = desc_en(&cleaned);
+    if s.reason.contains(prompt_suffix) {
+        return format!("{}{}", base, prompt_hint_en);
+    }
+    base
 }
 
 fn is_auto_stage(stage: &str) -> bool {
@@ -440,6 +519,7 @@ fn verify_after_apply(
     after_cfg: Option<&str>,
     executed_commands: &[String],
     prompt_uncommitted: bool,
+    en: bool,
 ) -> VerifyReport {
     let policy = &vendor.activation_policy;
     let ignore_res: Vec<Regex> = policy
@@ -514,14 +594,28 @@ fn verify_after_apply(
         let raw_output = step.map(|s| s.raw_output.clone()).unwrap_or_default();
         let prompt_after = step.and_then(|s| s.prompt_after.clone());
         let reason = if !after_present {
-            "未能抓取改后运行配置 after.cfg，无法确认该配置项是否生效".to_string()
+            if en {
+                "Could not fetch the after running config (after.cfg); activation cannot be confirmed for this item".to_string()
+            } else {
+                "未能抓取改后运行配置 after.cfg，无法确认该配置项是否生效".to_string()
+            }
         } else if {
             let lower = raw_output.to_ascii_lowercase();
             lower.contains("not applied") || lower.contains("warning") || lower.contains("error")
         } {
-            "设备回显含告警/未应用提示，且改后运行配置 after.cfg 中未找到该配置项".to_string()
+            if en {
+                "Device output contains warning/not-applied hints, and this item was not found in after.cfg".to_string()
+            } else {
+                "设备回显含告警/未应用提示，且改后运行配置 after.cfg 中未找到该配置项".to_string()
+            }
         } else if prompt_uncommitted {
-            "最终提示符仍含未提交标记，改后运行配置 after.cfg 中未找到该配置项（可能未提交生效）".to_string()
+            if en {
+                "Final prompt still shows an uncommitted marker; this item was not found in after.cfg (it may not be committed yet)".to_string()
+            } else {
+                "最终提示符仍含未提交标记，改后运行配置 after.cfg 中未找到该配置项（可能未提交生效）".to_string()
+            }
+        } else if en {
+            "This item was not found in after.cfg (the device may have ignored it or the syntax does not match)".to_string()
         } else {
             "改后运行配置 after.cfg 中未找到该配置项（可能被设备忽略或语法不匹配）".to_string()
         };
@@ -592,9 +686,19 @@ fn verify_after_apply(
                 continue;
             }
             let reason = if enable_was_issued {
+                if en {
+                    format!(
+                        "Activation command {enable_cmd} was sent, but interface {iface_name} is still shutdown in after.cfg"
+                    )
+                } else {
+                    format!(
+                        "已下发启用命令 {} 但 after.cfg 接口 {} 仍为 shutdown 状态",
+                        enable_cmd, iface_name
+                    )
+                }
+            } else if en {
                 format!(
-                    "已下发启用命令 {} 但 after.cfg 接口 {} 仍为 shutdown 状态",
-                    enable_cmd, iface_name
+                    "Interface {iface_name} is still shutdown in after.cfg; missing activation command {enable_cmd}"
                 )
             } else {
                 format!(
@@ -621,7 +725,11 @@ fn verify_after_apply(
     if !after_present {
         push_unique(
             &mut warnings,
-            "未能抓取改后运行配置 after.cfg，改后核验结果仅供参考".to_string(),
+            if en {
+                "Could not fetch the after running config (after.cfg); verification results are for reference only".to_string()
+            } else {
+                "未能抓取改后运行配置 after.cfg，改后核验结果仅供参考".to_string()
+            },
         );
     }
     for step in steps {
@@ -631,10 +739,17 @@ fn verify_after_apply(
             {
                 push_unique(
                     &mut warnings,
-                    format!(
-                        "命令 '{}' 命中[{}]信号：{}（{}）",
-                        step.command, sig.severity, sig.hint, sig.matched
-                    ),
+                    if en {
+                        format!(
+                            "Command '{}' matched [{}] signal: {} ({})",
+                            step.command, sig.severity, sig.hint, sig.matched
+                        )
+                    } else {
+                        format!(
+                            "命令 '{}' 命中[{}]信号：{}（{}）",
+                            step.command, sig.severity, sig.hint, sig.matched
+                        )
+                    },
                 );
             }
         }
@@ -642,7 +757,11 @@ fn verify_after_apply(
     for item in &missing_items {
         push_unique(
             &mut warnings,
-            format!("未生效: {}（{}）", item.command, item.reason),
+            if en {
+                format!("Not effective: {} ({})", item.command, item.reason)
+            } else {
+                format!("未生效: {}（{}）", item.command, item.reason)
+            },
         );
     }
     if prompt_uncommitted {
@@ -653,10 +772,17 @@ fn verify_after_apply(
             .unwrap_or_default();
         push_unique(
             &mut warnings,
-            format!(
-                "最终提示符 {} 仍含未提交标记 [*...]，配置可能未提交生效",
-                prompt_hint
-            ),
+            if en {
+                format!(
+                    "Final prompt {} still shows an uncommitted marker [*...]; the configuration may not be committed yet",
+                    prompt_hint
+                )
+            } else {
+                format!(
+                    "最终提示符 {} 仍含未提交标记 [*...]，配置可能未提交生效",
+                    prompt_hint
+                )
+            },
         );
     }
 
@@ -675,6 +801,11 @@ pub async fn run_apply(
     options: &ApplyOptions,
     mut transport: Option<&mut (dyn SwitchTransport + 'static)>,
 ) -> Result<ApplyReport, String> {
+    let en = options
+        .lang
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase().starts_with("en"))
+        .unwrap_or(false);
     let commands: Vec<String> = options
         .commands
         .iter()
@@ -682,7 +813,11 @@ pub async fn run_apply(
         .filter(|c| !c.is_empty())
         .collect();
     if commands.is_empty() && !options.dry_run {
-        return Err("命令列表为空，无可下发内容".to_string());
+        return Err(if en {
+            "Command list is empty; nothing to apply".to_string()
+        } else {
+            "命令列表为空，无可下发内容".to_string()
+        });
     }
 
     let policy = &vendor.activation_policy;
@@ -738,12 +873,15 @@ pub async fn run_apply(
             &steps,
             current_prompt.as_deref(),
             &[],
+            en,
         );
         let mut verify = VerifyReport::default();
         verify.all_effective = false;
-        verify
-            .warnings
-            .push("dry_run 预审模式：未向设备发送任何写命令，改后核验未执行".to_string());
+        verify.warnings.push(if en {
+            "dry_run preflight mode: no write command was sent to the device and post-apply verification was skipped".to_string()
+        } else {
+            "dry_run 预审模式：未向设备发送任何写命令，改后核验未执行".to_string()
+        });
         for w in &global_warnings {
             push_unique(&mut verify.warnings, w.clone());
         }
@@ -763,7 +901,11 @@ pub async fn run_apply(
     let transport = match transport {
         Some(t) => t,
         None => {
-            return Err("非 dry_run 模式必须提供串口、SSH 或 Mock 传输层".to_string());
+            return Err(if en {
+                "A serial, SSH or Mock transport is required for non-dry_run mode".to_string()
+            } else {
+                "非 dry_run 模式必须提供串口、SSH 或 Mock 传输层".to_string()
+            });
         }
     };
 
@@ -796,6 +938,7 @@ pub async fn run_apply(
         &steps,
         transport.current_prompt().as_deref(),
         &executed_commands,
+        en,
     );
 
     if options.auto_activate {
@@ -884,6 +1027,7 @@ pub async fn run_apply(
         after_cfg.as_deref(),
         &executed_commands,
         prompt_uncommitted,
+        en,
     );
     for w in &global_warnings {
         push_unique(&mut verify_report.warnings, w.clone());
@@ -944,6 +1088,7 @@ mod tests {
             ],
             auto_activate: false,
             dry_run: false,
+            lang: None,
         };
         let report = run_apply(&vendor, &options, Some(&mut mock))
             .await
@@ -1021,6 +1166,7 @@ mod tests {
             ],
             auto_activate: true,
             dry_run: false,
+            lang: None,
         };
         let report = run_apply(&vendor, &options, Some(&mut mock))
             .await
@@ -1071,6 +1217,7 @@ mod tests {
             ],
             auto_activate: false,
             dry_run: true,
+            lang: None,
         };
         let report = run_apply(&vendor, &options, Some(&mut mock))
             .await
@@ -1110,6 +1257,7 @@ mod tests {
             ],
             auto_activate: false,
             dry_run: false,
+            lang: None,
         };
         let report = run_apply(&vendor, &options, Some(&mut mock))
             .await

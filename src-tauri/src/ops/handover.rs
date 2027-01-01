@@ -68,6 +68,9 @@ pub struct HandoverRequest {
     pub include_diff: bool,
     #[serde(default = "default_true", alias = "includeRawBackups")]
     pub include_raw_backups: bool,
+    /// 界面语言（"zh-CN" 或 "en"），用于生成对应语言的 A4 竣工验收单。
+    #[serde(default, alias = "uiLang")]
+    pub lang: Option<String>,
 }
 
 impl Default for HandoverRequest {
@@ -92,6 +95,7 @@ impl Default for HandoverRequest {
             include_healthcheck: true,
             include_diff: true,
             include_raw_backups: true,
+            lang: None,
         }
     }
 }
@@ -197,7 +201,7 @@ fn list_from_value(v: Option<&Value>) -> Vec<String> {
     out
 }
 
-fn missing_details(v: Option<&Value>) -> Vec<String> {
+fn missing_details(v: Option<&Value>, en: bool) -> Vec<String> {
     let Some(v) = v else {
         return Vec::new();
     };
@@ -212,10 +216,19 @@ fn missing_details(v: Option<&Value>) -> Vec<String> {
                 let actions = list_from_value(obj.get("suggested_actions"));
                 let mut s = if cmd.is_empty() { item.to_string() } else { cmd };
                 if !reason.is_empty() {
-                    s = format!("{s}（原因：{reason}）");
+                    s = if en {
+                        format!("{s} (reason: {reason})")
+                    } else {
+                        format!("{s}（原因：{reason}）")
+                    };
                 }
                 if !actions.is_empty() {
-                    s = format!("{s}；建议：{}", actions.join(" / "));
+                    let joined = actions.join(" / ");
+                    s = if en {
+                        format!("{s}; suggested: {joined}")
+                    } else {
+                        format!("{s}；建议：{joined}")
+                    };
                 }
                 s
             } else {
@@ -226,11 +239,20 @@ fn missing_details(v: Option<&Value>) -> Vec<String> {
         .collect()
 }
 
-fn status_badge(status: &str) -> String {
+fn status_badge(status: &str, en: bool) -> String {
     match status {
-        "critical" => "<span class=\"badge critical\">严重异常</span>".to_string(),
-        "warn" => "<span class=\"badge warn\">存在提醒</span>".to_string(),
-        "ok" => "<span class=\"badge ok\">正常</span>".to_string(),
+        "critical" => format!(
+            "<span class=\"badge critical\">{}</span>",
+            if en { "Critical" } else { "严重异常" }
+        ),
+        "warn" => format!(
+            "<span class=\"badge warn\">{}</span>",
+            if en { "Warning" } else { "存在提醒" }
+        ),
+        "ok" => format!(
+            "<span class=\"badge ok\">{}</span>",
+            if en { "Healthy" } else { "正常" }
+        ),
         _ => format!("<span class=\"badge unknown\">{}</span>", esc(status)),
     }
 }
@@ -259,11 +281,19 @@ struct HtmlContext {
     include_healthcheck: bool,
     include_diff: bool,
     include_raw_backups: bool,
+    lang: String,
 }
 
-fn render_vlan_rows(vlans: &[Value]) -> String {
+fn render_vlan_rows(vlans: &[Value], en: bool) -> String {
     if vlans.is_empty() {
-        return "<tr><td colspan=\"4\" class=\"muted\">规划文档未定义 VLAN</td></tr>".to_string();
+        return format!(
+            "<tr><td colspan=\"4\" class=\"muted\">{}</td></tr>",
+            if en {
+                "No VLANs defined in the plan"
+            } else {
+                "规划文档未定义 VLAN"
+            }
+        );
     }
     let dash = |s: String| {
         if s.trim().is_empty() {
@@ -295,9 +325,16 @@ fn render_vlan_rows(vlans: &[Value]) -> String {
     rows
 }
 
-fn render_device_rows(devices: &[Value]) -> String {
+fn render_device_rows(devices: &[Value], en: bool) -> String {
     if devices.is_empty() {
-        return "<tr><td colspan=\"5\" class=\"muted\">规划文档未定义交换机台账</td></tr>".to_string();
+        return format!(
+            "<tr><td colspan=\"5\" class=\"muted\">{}</td></tr>",
+            if en {
+                "No switch inventory defined in the plan"
+            } else {
+                "规划文档未定义交换机台账"
+            }
+        );
     }
     let dash = |s: String| {
         if s.trim().is_empty() {
@@ -331,13 +368,26 @@ fn render_device_rows(devices: &[Value]) -> String {
     rows
 }
 
-fn render_verify_section(report: Option<&Value>) -> String {
+fn render_verify_section(report: Option<&Value>, en: bool) -> String {
     let Some(v) = report else {
-        return "<p class=\"muted\">本交付包未附带配置核验报告（未执行下发后核验或未传入）。</p>"
-            .to_string();
+        return format!(
+            "<p class=\"muted\">{}</p>",
+            if en {
+                "No configuration verification report is included in this handover package."
+            } else {
+                "本交付包未附带配置核验报告（未执行下发后核验或未传入）。"
+            }
+        );
     };
     if v.get("available").and_then(Value::as_bool) == Some(false) {
-        return "<p class=\"muted\">本交付包未附带配置核验报告。</p>".to_string();
+        return format!(
+            "<p class=\"muted\">{}</p>",
+            if en {
+                "No configuration verification report is included in this handover package."
+            } else {
+                "本交付包未附带配置核验报告。"
+            }
+        );
     }
     let all_effective = v
         .get("all_effective")
@@ -348,41 +398,74 @@ fn render_verify_section(report: Option<&Value>) -> String {
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let effective = list_from_value(v.get("effective_items"));
-    let missing = missing_details(v.get("missing_items"));
+    let missing = missing_details(v.get("missing_items"), en);
     let warnings = list_from_value(v.get("warnings"));
 
     let badge = if all_effective {
-        "<span class=\"badge ok\">全部生效</span>"
+        format!(
+            "<span class=\"badge ok\">{}</span>",
+            if en { "All effective" } else { "全部生效" }
+        )
     } else {
-        "<span class=\"badge critical\">未完全生效</span>"
+        format!(
+            "<span class=\"badge critical\">{}</span>",
+            if en { "Not fully effective" } else { "未完全生效" }
+        )
     };
     let mut html = String::new();
-    html.push_str(&format!(
-        "<p>核验结论：{badge}　生效项 <strong>{}</strong> 项，缺失项 <strong>{}</strong> 项。</p>",
-        effective.len(),
-        missing.len()
-    ));
+    if en {
+        html.push_str(&format!(
+            "<p>Verification result: {badge} &nbsp; <strong>{}</strong> effective, <strong>{}</strong> missing.</p>",
+            effective.len(),
+            missing.len()
+        ));
+    } else {
+        html.push_str(&format!(
+            "<p>核验结论：{badge}　生效项 <strong>{}</strong> 项，缺失项 <strong>{}</strong> 项。</p>",
+            effective.len(),
+            missing.len()
+        ));
+    }
     if prompt_uncommitted {
-        html.push_str(
-            "<p class=\"warn-line\">提示符显示配置可能处于两阶段未提交状态，请确认已执行 commit / save 等提交动作。</p>",
-        );
+        if en {
+            html.push_str(
+                "<p class=\"warn-line\">The prompt indicates the configuration may be in a two-phase uncommitted state. Confirm that commit / save actions were executed.</p>",
+            );
+        } else {
+            html.push_str(
+                "<p class=\"warn-line\">提示符显示配置可能处于两阶段未提交状态，请确认已执行 commit / save 等提交动作。</p>",
+            );
+        }
     }
     if !effective.is_empty() {
-        html.push_str("<div class=\"sub-title\">已生效检查项</div><ul>");
+        html.push_str(&format!(
+            "<div class=\"sub-title\">{}</div><ul>",
+            if en { "Effective items" } else { "已生效检查项" }
+        ));
         for item in effective.iter().take(30) {
             html.push_str(&format!("<li>{}</li>", esc(item)));
         }
         html.push_str("</ul>");
     }
     if !missing.is_empty() {
-        html.push_str("<div class=\"sub-title critical-text\">未生效 / 待确认项</div><ul>");
+        html.push_str(&format!(
+            "<div class=\"sub-title critical-text\">{}</div><ul>",
+            if en {
+                "Not effective / pending items"
+            } else {
+                "未生效 / 待确认项"
+            }
+        ));
         for item in missing.iter().take(30) {
             html.push_str(&format!("<li>{}</li>", esc(item)));
         }
         html.push_str("</ul>");
     }
     if !warnings.is_empty() {
-        html.push_str("<div class=\"sub-title\">核验提示</div><ul>");
+        html.push_str(&format!(
+            "<div class=\"sub-title\">{}</div><ul>",
+            if en { "Verification notes" } else { "核验提示" }
+        ));
         for item in warnings.iter().take(20) {
             html.push_str(&format!("<li>{}</li>", esc(item)));
         }
@@ -391,12 +474,26 @@ fn render_verify_section(report: Option<&Value>) -> String {
     html
 }
 
-fn render_healthcheck_section(report: Option<&Value>) -> String {
+fn render_healthcheck_section(report: Option<&Value>, en: bool) -> String {
     let Some(v) = report else {
-        return "<p class=\"muted\">本交付包未附带只读体检报告。</p>".to_string();
+        return format!(
+            "<p class=\"muted\">{}</p>",
+            if en {
+                "No read-only health check report is included in this handover package."
+            } else {
+                "本交付包未附带只读体检报告。"
+            }
+        );
     };
     if v.get("available").and_then(Value::as_bool) == Some(false) {
-        return "<p class=\"muted\">本交付包未附带只读体检报告。</p>".to_string();
+        return format!(
+            "<p class=\"muted\">{}</p>",
+            if en {
+                "No read-only health check report is included in this handover package."
+            } else {
+                "本交付包未附带只读体检报告。"
+            }
+        );
     }
     let overall = v
         .get("overall_status")
@@ -417,17 +514,31 @@ fn render_healthcheck_section(report: Option<&Value>) -> String {
         .unwrap_or(0);
 
     let mut html = String::new();
-    html.push_str(&format!(
-        "<p>体检总体结论：{}　严重分类 <strong>{}</strong> 项，提醒分类 <strong>{}</strong> 项，正常分类 <strong>{}</strong> 项。</p>",
-        status_badge(overall),
-        critical_n,
-        warn_n,
-        ok_n
-    ));
+    if en {
+        html.push_str(&format!(
+            "<p>Overall health check result: {} &nbsp; <strong>{}</strong> critical categories, <strong>{}</strong> warning categories, <strong>{}</strong> healthy categories.</p>",
+            status_badge(overall, en),
+            critical_n,
+            warn_n,
+            ok_n
+        ));
+    } else {
+        html.push_str(&format!(
+            "<p>体检总体结论：{}　严重分类 <strong>{}</strong> 项，提醒分类 <strong>{}</strong> 项，正常分类 <strong>{}</strong> 项。</p>",
+            status_badge(overall, en),
+            critical_n,
+            warn_n,
+            ok_n
+        ));
+    }
 
     if let Some(sections) = v.get("sections").and_then(Value::as_array) {
         if !sections.is_empty() {
-            html.push_str("<table class=\"grid\"><thead><tr><th style=\"width:22%\">体检类别</th><th style=\"width:14%\">状态</th><th style=\"width:16%\">检查命令数</th><th>异常发现</th></tr></thead><tbody>");
+            if en {
+                html.push_str("<table class=\"grid\"><thead><tr><th style=\"width:22%\">Category</th><th style=\"width:14%\">Status</th><th style=\"width:16%\">Commands</th><th>Findings</th></tr></thead><tbody>");
+            } else {
+                html.push_str("<table class=\"grid\"><thead><tr><th style=\"width:22%\">体检类别</th><th style=\"width:14%\">状态</th><th style=\"width:16%\">检查命令数</th><th>异常发现</th></tr></thead><tbody>");
+            }
             for sec in sections {
                 let title = pick_field(sec, &["title", "category"]);
                 let status = sec.get("status").and_then(Value::as_str).unwrap_or("ok");
@@ -442,15 +553,22 @@ fn render_healthcheck_section(report: Option<&Value>) -> String {
                     .cloned()
                     .unwrap_or_default();
                 let finding_summary = if findings.is_empty() {
-                    "<span class=\"muted\">无异常</span>".to_string()
+                    format!(
+                        "<span class=\"muted\">{}</span>",
+                        if en { "None" } else { "无异常" }
+                    )
                 } else {
                     let mut lines = Vec::new();
                     for f in findings.iter().take(5) {
                         let msg = pick_field(f, &["message", "line", "rule"]);
                         let sev = f.get("severity").and_then(Value::as_str).unwrap_or("");
                         let sev_label = match sev {
-                            "critical" => "严重",
-                            "warn" => "提醒",
+                            "critical" => {
+                                if en { "Critical" } else { "严重" }
+                            }
+                            "warn" => {
+                                if en { "Warning" } else { "提醒" }
+                            }
                             _ => "",
                         };
                         if msg.is_empty() {
@@ -463,10 +581,21 @@ fn render_healthcheck_section(report: Option<&Value>) -> String {
                         }
                     }
                     if findings.len() > 5 {
-                        lines.push(format!("…… 另有 {} 条异常", findings.len() - 5));
+                        if en {
+                            lines.push(format!("... {} more findings", findings.len() - 5));
+                        } else {
+                            lines.push(format!("…… 另有 {} 条异常", findings.len() - 5));
+                        }
                     }
                     if lines.is_empty() {
-                        "<span class=\"muted\">存在异常记录</span>".to_string()
+                        format!(
+                            "<span class=\"muted\">{}</span>",
+                            if en {
+                                "Abnormal record present"
+                            } else {
+                                "存在异常记录"
+                            }
+                        )
                     } else {
                         lines.join("<br>")
                     }
@@ -474,7 +603,7 @@ fn render_healthcheck_section(report: Option<&Value>) -> String {
                 html.push_str(&format!(
                     "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
                     esc(&title),
-                    status_badge(status),
+                    status_badge(status, en),
                     cmds,
                     finding_summary
                 ));
@@ -486,6 +615,7 @@ fn render_healthcheck_section(report: Option<&Value>) -> String {
 }
 
 fn render_handover_html(ctx: &HtmlContext) -> String {
+    let en = ctx.lang == "en";
     let dash = |s: &str| {
         if s.trim().is_empty() {
             "—".to_string()
@@ -494,7 +624,11 @@ fn render_handover_html(ctx: &HtmlContext) -> String {
         }
     };
     let title = if ctx.project.trim().is_empty() {
-        "未命名项目".to_string()
+        if en {
+            "Untitled Project".to_string()
+        } else {
+            "未命名项目".to_string()
+        }
     } else {
         ctx.project.clone()
     };
@@ -504,20 +638,36 @@ fn render_handover_html(ctx: &HtmlContext) -> String {
         ctx.acceptance_date.trim().to_string()
     };
     let notes_html = esc(&ctx.notes).replace('\n', "<br>");
-    let verify_html = render_verify_section(ctx.verify_report.as_ref());
-    let health_html = render_healthcheck_section(ctx.healthcheck_report.as_ref());
+    let verify_html = render_verify_section(ctx.verify_report.as_ref(), en);
+    let health_html = render_healthcheck_section(ctx.healthcheck_report.as_ref(), en);
     let diff_html = if let Some(stats) = &ctx.diff_stats {
-        format!(
-            "<p>改前 / 改后运行配置对比统计：新增 <strong>{}</strong> 行，删除 <strong>{}</strong> 行，未变化 <strong>{}</strong> 行。</p><p class=\"muted\">完整行级差异见交付压缩包内 02_配置与Diff/diff.txt{}。</p>",
-            stats.added,
-            stats.removed,
-            stats.unchanged,
-            if ctx.include_raw_backups {
-                "，原始配置快照见同目录 before.cfg 与 after.cfg"
-            } else {
-                ""
-            }
-        )
+        if en {
+            format!(
+                "<p>Before / after running config diff: <strong>{}</strong> lines added, <strong>{}</strong> lines removed, <strong>{}</strong> lines unchanged.</p><p class=\"muted\">See the full line-level diff in 02_配置与Diff/diff.txt inside the handover package{}.</p>",
+                stats.added,
+                stats.removed,
+                stats.unchanged,
+                if ctx.include_raw_backups {
+                    "; raw snapshots before.cfg and after.cfg are in the same folder"
+                } else {
+                    ""
+                }
+            )
+        } else {
+            format!(
+                "<p>改前 / 改后运行配置对比统计：新增 <strong>{}</strong> 行，删除 <strong>{}</strong> 行，未变化 <strong>{}</strong> 行。</p><p class=\"muted\">完整行级差异见交付压缩包内 02_配置与Diff/diff.txt{}。</p>",
+                stats.added,
+                stats.removed,
+                stats.unchanged,
+                if ctx.include_raw_backups {
+                    "，原始配置快照见同目录 before.cfg 与 after.cfg"
+                } else {
+                    ""
+                }
+            )
+        }
+    } else if en {
+        "<p class=\"muted\">No before/after running config was provided; no configuration diff was generated.</p>".to_string()
     } else {
         "<p class=\"muted\">未同时提供改前与改后运行配置，本次未生成配置变更 Diff。</p>".to_string()
     };
@@ -528,20 +678,48 @@ fn render_handover_html(ctx: &HtmlContext) -> String {
         .and_then(|v| v.get("overall_status"))
         .and_then(Value::as_str)
     {
-        Some("ok") => "全部正常",
-        Some("warn") => "存在提醒",
-        Some("critical") => "待处理异常",
-        _ => "未附带",
+        Some("ok") => {
+            if en {
+                "All healthy"
+            } else {
+                "全部正常"
+            }
+        }
+        Some("warn") => {
+            if en {
+                "Warnings"
+            } else {
+                "存在提醒"
+            }
+        }
+        Some("critical") => {
+            if en {
+                "Action required"
+            } else {
+                "待处理异常"
+            }
+        }
+        _ => {
+            if en {
+                "Not included"
+            } else {
+                "未附带"
+            }
+        }
+    };
+    let mgmt_vlan_display = if en && ctx.management_vlan.trim() == "未指定" {
+        "Not specified".to_string()
+    } else {
+        ctx.management_vlan.clone()
     };
 
     let mut html = String::new();
-    html.push_str(
-        r#"<!DOCTYPE html>
-<html lang="zh-CN">
+    let raw_head = r#"<!DOCTYPE html>
+<html lang="__LANG__">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>项目竣工验收单</title>
+<title>__TITLE__</title>
 <style>
 * { box-sizing: border-box; }
 body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif; color: #1b2430; margin: 0; background: #edf1f5; font-size: 13px; line-height: 1.6; }
@@ -589,8 +767,18 @@ table.sign td { height: 74px; }
 </head>
 <body>
 <div class="page">
-"#,
-    );
+"#;
+    let localized_head = raw_head
+        .replace("__LANG__", &ctx.lang)
+        .replace(
+            "__TITLE__",
+            if en {
+                "Project Acceptance Report"
+            } else {
+                "项目竣工验收单"
+            },
+        );
+    html.push_str(&localized_head);
     let header_brand_html = if ctx.report_header.trim().is_empty() {
         String::new()
     } else {
@@ -599,140 +787,235 @@ table.sign td { height: 74px; }
             esc(ctx.report_header.trim())
         )
     };
-    html.push_str(&format!(
-        "  <div class=\"doc-head\">\n    <div class=\"doc-kicker\">NETWORK DELIVERY &amp; ACCEPTANCE REPORT</div>\n{}    <h1>交换机项目竣工验收单</h1>\n    <div class=\"sub\">网络工程交付归档 · 项目：{} · 验收日期：{}</div>\n  </div>\n",
-        header_brand_html,
-        esc(&title),
-        esc(&accept_date_display)
-    ));
+    if en {
+        html.push_str(&format!(
+            "  <div class=\"doc-head\">\n    <div class=\"doc-kicker\">NETWORK DELIVERY &amp; ACCEPTANCE REPORT</div>\n{}    <h1>Switch Project Acceptance Report</h1>\n    <div class=\"sub\">Network delivery archive · Project: {} · Acceptance date: {}</div>\n  </div>\n",
+            header_brand_html,
+            esc(&title),
+            esc(&accept_date_display)
+        ));
+    } else {
+        html.push_str(&format!(
+            "  <div class=\"doc-head\">\n    <div class=\"doc-kicker\">NETWORK DELIVERY &amp; ACCEPTANCE REPORT</div>\n{}    <h1>交换机项目竣工验收单</h1>\n    <div class=\"sub\">网络工程交付归档 · 项目：{} · 验收日期：{}</div>\n  </div>\n",
+            header_brand_html,
+            esc(&title),
+            esc(&accept_date_display)
+        ));
+    }
 
+    let kpi_labels = if en {
+        ["Planned VLANs", "Switches", "Management VLAN", "Health Check Result"]
+    } else {
+        ["规划 VLAN 数", "交换机设备数", "管理 VLAN", "只读体检结论"]
+    };
     html.push_str("  <div class=\"kpi-strip\">\n");
     html.push_str(&format!(
-        "    <div class=\"kpi-box\"><div class=\"kpi-label\">规划 VLAN 数</div><div class=\"kpi-val\">{}</div></div>\n",
+        "    <div class=\"kpi-box\"><div class=\"kpi-label\">{}</div><div class=\"kpi-val\">{}</div></div>\n",
+        kpi_labels[0],
         ctx.vlans.len()
     ));
     html.push_str(&format!(
-        "    <div class=\"kpi-box\"><div class=\"kpi-label\">交换机设备数</div><div class=\"kpi-val\">{}</div></div>\n",
+        "    <div class=\"kpi-box\"><div class=\"kpi-label\">{}</div><div class=\"kpi-val\">{}</div></div>\n",
+        kpi_labels[1],
         ctx.devices.len()
     ));
     html.push_str(&format!(
-        "    <div class=\"kpi-box\"><div class=\"kpi-label\">管理 VLAN</div><div class=\"kpi-val\">{}</div></div>\n",
-        esc(&dash(&ctx.management_vlan))
+        "    <div class=\"kpi-box\"><div class=\"kpi-label\">{}</div><div class=\"kpi-val\">{}</div></div>\n",
+        kpi_labels[2],
+        esc(&dash(&mgmt_vlan_display))
     ));
     html.push_str(&format!(
-        "    <div class=\"kpi-box\"><div class=\"kpi-label\">只读体检结论</div><div class=\"kpi-val\">{}</div></div>\n",
+        "    <div class=\"kpi-box\"><div class=\"kpi-label\">{}</div><div class=\"kpi-val\">{}</div></div>\n",
+        kpi_labels[3],
         esc(health_stat_label)
     ));
     html.push_str("  </div>\n");
 
     let mut sec_no = 1usize;
-    let sec_title = |n: usize, t: &str| {
-        let cn = match n {
-            1 => "一",
-            2 => "二",
-            3 => "三",
-            4 => "四",
-            5 => "五",
-            6 => "六",
-            7 => "七",
-            _ => "附",
-        };
-        format!("  <h2>{cn}、{t}</h2>\n")
+    let sec_title = |n: usize, en_title: &str, zh_title: &str| -> String {
+        if en {
+            format!("  <h2>{n}. {en_title}</h2>\n")
+        } else {
+            let cn = match n {
+                1 => "一",
+                2 => "二",
+                3 => "三",
+                4 => "四",
+                5 => "五",
+                6 => "六",
+                7 => "七",
+                _ => "附",
+            };
+            format!("  <h2>{cn}、{zh_title}</h2>\n")
+        }
     };
 
-    html.push_str(&sec_title(sec_no, "项目概况"));
+    html.push_str(&sec_title(sec_no, "Project Overview", "项目概况"));
     sec_no += 1;
     html.push_str("  <table class=\"meta\">\n");
-    html.push_str(&format!(
-        "    <tr><th>项目名称</th><td>{}</td><th>实施站点</th><td>{}</td></tr>\n",
-        esc(&title),
-        esc(&dash(&ctx.site))
-    ));
-    html.push_str(&format!(
-        "    <tr><th>甲方单位</th><td>{}</td><th>施工单位</th><td>{}</td></tr>\n",
-        esc(&dash(&ctx.client_name)),
-        esc(&dash(&ctx.contractor_name))
-    ));
-    html.push_str(&format!(
-        "    <tr><th>现场工程师</th><td>{}</td><th>验收日期</th><td>{}</td></tr>\n",
-        esc(&dash(&ctx.operator)),
-        esc(&accept_date_display)
-    ));
-    html.push_str(&format!(
-        "    <tr><th>管理 VLAN</th><td>{}</td><th>报告生成时间</th><td>{}</td></tr>\n",
-        esc(&dash(&ctx.management_vlan)),
-        esc(&ctx.generated_at)
-    ));
-    html.push_str(&format!(
-        "    <tr><th>备注说明</th><td colspan=\"3\">{}</td></tr>\n  </table>\n",
-        if notes_html.trim().is_empty() {
-            "—".to_string()
-        } else {
-            notes_html
-        }
-    ));
+    if en {
+        html.push_str(&format!(
+            "    <tr><th>Project</th><td>{}</td><th>Site</th><td>{}</td></tr>\n",
+            esc(&title),
+            esc(&dash(&ctx.site))
+        ));
+        html.push_str(&format!(
+            "    <tr><th>Client</th><td>{}</td><th>Contractor</th><td>{}</td></tr>\n",
+            esc(&dash(&ctx.client_name)),
+            esc(&dash(&ctx.contractor_name))
+        ));
+        html.push_str(&format!(
+            "    <tr><th>Field Engineer</th><td>{}</td><th>Acceptance Date</th><td>{}</td></tr>\n",
+            esc(&dash(&ctx.operator)),
+            esc(&accept_date_display)
+        ));
+        html.push_str(&format!(
+            "    <tr><th>Management VLAN</th><td>{}</td><th>Report Generated</th><td>{}</td></tr>\n",
+            esc(&dash(&mgmt_vlan_display)),
+            esc(&ctx.generated_at)
+        ));
+        html.push_str(&format!(
+            "    <tr><th>Notes</th><td colspan=\"3\">{}</td></tr>\n  </table>\n",
+            if notes_html.trim().is_empty() {
+                "—".to_string()
+            } else {
+                notes_html
+            }
+        ));
+    } else {
+        html.push_str(&format!(
+            "    <tr><th>项目名称</th><td>{}</td><th>实施站点</th><td>{}</td></tr>\n",
+            esc(&title),
+            esc(&dash(&ctx.site))
+        ));
+        html.push_str(&format!(
+            "    <tr><th>甲方单位</th><td>{}</td><th>施工单位</th><td>{}</td></tr>\n",
+            esc(&dash(&ctx.client_name)),
+            esc(&dash(&ctx.contractor_name))
+        ));
+        html.push_str(&format!(
+            "    <tr><th>现场工程师</th><td>{}</td><th>验收日期</th><td>{}</td></tr>\n",
+            esc(&dash(&ctx.operator)),
+            esc(&accept_date_display)
+        ));
+        html.push_str(&format!(
+            "    <tr><th>管理 VLAN</th><td>{}</td><th>报告生成时间</th><td>{}</td></tr>\n",
+            esc(&dash(&mgmt_vlan_display)),
+            esc(&ctx.generated_at)
+        ));
+        html.push_str(&format!(
+            "    <tr><th>备注说明</th><td colspan=\"3\">{}</td></tr>\n  </table>\n",
+            if notes_html.trim().is_empty() {
+                "—".to_string()
+            } else {
+                notes_html
+            }
+        ));
+    }
 
     if ctx.include_plan_vlans {
-        html.push_str(&sec_title(sec_no, "VLAN 规划表"));
+        html.push_str(&sec_title(sec_no, "VLAN Plan", "VLAN 规划表"));
         sec_no += 1;
-        html.push_str("  <table class=\"grid\">\n    <thead><tr><th style=\"width:12%\">VLAN ID</th><th style=\"width:22%\">名称</th><th style=\"width:33%\">用途 / 描述</th><th>网段 / 网关</th></tr></thead>\n    <tbody>\n");
-        html.push_str(&render_vlan_rows(&ctx.vlans));
+        if en {
+            html.push_str("  <table class=\"grid\">\n    <thead><tr><th style=\"width:12%\">VLAN ID</th><th style=\"width:22%\">Name</th><th style=\"width:33%\">Purpose / Description</th><th>Subnet / Gateway</th></tr></thead>\n    <tbody>\n");
+        } else {
+            html.push_str("  <table class=\"grid\">\n    <thead><tr><th style=\"width:12%\">VLAN ID</th><th style=\"width:22%\">名称</th><th style=\"width:33%\">用途 / 描述</th><th>网段 / 网关</th></tr></thead>\n    <tbody>\n");
+        }
+        html.push_str(&render_vlan_rows(&ctx.vlans, en));
         html.push_str("\n    </tbody>\n  </table>\n");
     }
 
     if ctx.include_devices {
-        html.push_str(&sec_title(sec_no, "交换机台账"));
+        html.push_str(&sec_title(sec_no, "Switch Inventory", "交换机台账"));
         sec_no += 1;
-        html.push_str("  <table class=\"grid\">\n    <thead><tr><th style=\"width:18%\">设备名称</th><th style=\"width:16%\">品牌</th><th style=\"width:20%\">型号</th><th style=\"width:18%\">管理地址</th><th>角色 / 位置</th></tr></thead>\n    <tbody>\n");
-        html.push_str(&render_device_rows(&ctx.devices));
+        if en {
+            html.push_str("  <table class=\"grid\">\n    <thead><tr><th style=\"width:18%\">Device</th><th style=\"width:16%\">Vendor</th><th style=\"width:20%\">Model</th><th style=\"width:18%\">Management IP</th><th>Role / Location</th></tr></thead>\n    <tbody>\n");
+        } else {
+            html.push_str("  <table class=\"grid\">\n    <thead><tr><th style=\"width:18%\">设备名称</th><th style=\"width:16%\">品牌</th><th style=\"width:20%\">型号</th><th style=\"width:18%\">管理地址</th><th>角色 / 位置</th></tr></thead>\n    <tbody>\n");
+        }
+        html.push_str(&render_device_rows(&ctx.devices, en));
         html.push_str("\n    </tbody>\n  </table>\n");
     }
 
-    html.push_str(&sec_title(sec_no, "配置生效核验摘要"));
+    html.push_str(&sec_title(
+        sec_no,
+        "Configuration Activation Verification Summary",
+        "配置生效核验摘要",
+    ));
     sec_no += 1;
     html.push_str(&verify_html);
     html.push_str("\n");
 
     if ctx.include_healthcheck {
-        html.push_str(&sec_title(sec_no, "只读体检摘要"));
+        html.push_str(&sec_title(sec_no, "Read-Only Health Check Summary", "只读体检摘要"));
         sec_no += 1;
         html.push_str(&health_html);
         html.push_str("\n");
     }
 
     if ctx.include_diff {
-        html.push_str(&sec_title(sec_no, "配置变更 Diff 摘要"));
+        html.push_str(&sec_title(sec_no, "Configuration Change Diff Summary", "配置变更 Diff 摘要"));
         sec_no += 1;
         html.push_str(&diff_html);
         html.push_str("\n");
     }
 
-    html.push_str(&sec_title(sec_no, "验收结论与双方签字盖章"));
-    html.push_str("  <p class=\"sign-note\">验收结论：上述网络设备配置已按项目规划完成实施与核验，设备运行状态及巡检结果已由双方现场确认无误。</p>\n");
-    html.push_str("  <table class=\"sign\">\n    <thead><tr><th style=\"width:22%\">验收角色</th><th style=\"width:52%\">单位 / 责任人签字（盖章）</th><th>签署日期</th></tr></thead>\n    <tbody>\n");
-    html.push_str(&format!(
-        "      <tr><td><strong>甲方（客户单位）</strong></td><td><div class=\"sign-meta\">单位：{}</div><div class=\"sign-line\">签字：___________________<span class=\"stamp-box\">（公章）</span></div></td><td>{}</td></tr>\n",
-        esc(&dash(&ctx.client_name)),
-        esc(&accept_date_display)
+    html.push_str(&sec_title(
+        sec_no,
+        "Acceptance Conclusion & Signatures",
+        "验收结论与双方签字盖章",
     ));
-    html.push_str(&format!(
-        "      <tr><td><strong>乙方（施工单位）</strong></td><td><div class=\"sign-meta\">单位：{}　工程师：{}</div><div class=\"sign-line\">签字：___________________<span class=\"stamp-box\">（公章）</span></div></td><td>{}</td></tr>\n",
-        esc(&dash(&ctx.contractor_name)),
-        esc(&dash(&ctx.operator)),
-        esc(&accept_date_display)
-    ));
-    html.push_str("      <tr><td><strong>监理 / 见证方（如有）</strong></td><td><div class=\"sign-meta\">单位：—</div><div class=\"sign-line\">签字：___________________<span class=\"stamp-box\">（公章）</span></div></td><td></td></tr>\n");
-    html.push_str("    </tbody>\n  </table>\n");
+    if en {
+        html.push_str("  <p class=\"sign-note\">Acceptance conclusion: The network device configuration above has been implemented and verified against the project plan. The device status and inspection results have been confirmed on site by both parties.</p>\n");
+        html.push_str("  <table class=\"sign\">\n    <thead><tr><th style=\"width:22%\">Role</th><th style=\"width:52%\">Signature (company stamp)</th><th>Date</th></tr></thead>\n    <tbody>\n");
+        html.push_str(&format!(
+            "      <tr><td><strong>Client (Customer)</strong></td><td><div class=\"sign-meta\">Organization: {}</div><div class=\"sign-line\">Signature: ___________________<span class=\"stamp-box\">(Company stamp)</span></div></td><td>{}</td></tr>\n",
+            esc(&dash(&ctx.client_name)),
+            esc(&accept_date_display)
+        ));
+        html.push_str(&format!(
+            "      <tr><td><strong>Contractor</strong></td><td><div class=\"sign-meta\">Organization: {} &nbsp; Engineer: {}</div><div class=\"sign-line\">Signature: ___________________<span class=\"stamp-box\">(Company stamp)</span></div></td><td>{}</td></tr>\n",
+            esc(&dash(&ctx.contractor_name)),
+            esc(&dash(&ctx.operator)),
+            esc(&accept_date_display)
+        ));
+        html.push_str("      <tr><td><strong>Supervisor / Witness (if any)</strong></td><td><div class=\"sign-meta\">Organization: —</div><div class=\"sign-line\">Signature: ___________________<span class=\"stamp-box\">(Company stamp)</span></div></td><td></td></tr>\n");
+        html.push_str("    </tbody>\n  </table>\n");
+    } else {
+        html.push_str("  <p class=\"sign-note\">验收结论：上述网络设备配置已按项目规划完成实施与核验，设备运行状态及巡检结果已由双方现场确认无误。</p>\n");
+        html.push_str("  <table class=\"sign\">\n    <thead><tr><th style=\"width:22%\">验收角色</th><th style=\"width:52%\">单位 / 责任人签字（盖章）</th><th>签署日期</th></tr></thead>\n    <tbody>\n");
+        html.push_str(&format!(
+            "      <tr><td><strong>甲方（客户单位）</strong></td><td><div class=\"sign-meta\">单位：{}</div><div class=\"sign-line\">签字：___________________<span class=\"stamp-box\">（公章）</span></div></td><td>{}</td></tr>\n",
+            esc(&dash(&ctx.client_name)),
+            esc(&accept_date_display)
+        ));
+        html.push_str(&format!(
+            "      <tr><td><strong>乙方（施工单位）</strong></td><td><div class=\"sign-meta\">单位：{}　工程师：{}</div><div class=\"sign-line\">签字：___________________<span class=\"stamp-box\">（公章）</span></div></td><td>{}</td></tr>\n",
+            esc(&dash(&ctx.contractor_name)),
+            esc(&dash(&ctx.operator)),
+            esc(&accept_date_display)
+        ));
+        html.push_str("      <tr><td><strong>监理 / 见证方（如有）</strong></td><td><div class=\"sign-meta\">单位：—</div><div class=\"sign-line\">签字：___________________<span class=\"stamp-box\">（公章）</span></div></td><td></td></tr>\n");
+        html.push_str("    </tbody>\n  </table>\n");
+    }
     let footer_brand_html = if ctx.show_footer_brand {
         "\n    <div class=\"footer-brand\">Generated by SwitchKit</div>"
     } else {
         ""
     };
-    html.push_str(&format!(
-        "  <div class=\"footer\">本验收单离线生成（规划更新日期：{}），配套规划、配置快照、Diff 与体检报告均归档于同一交付压缩包内。{}\n  </div>\n</div>\n</body>\n</html>\n",
-        esc(&dash(&ctx.plan_updated)),
-        footer_brand_html
-    ));
+    if en {
+        html.push_str(&format!(
+            "  <div class=\"footer\">This acceptance report was generated offline (plan updated: {}). The plan, config snapshots, diff and health check report are archived in the same handover package.{}\n  </div>\n</div>\n</body>\n</html>\n",
+            esc(&dash(&ctx.plan_updated)),
+            footer_brand_html
+        ));
+    } else {
+        html.push_str(&format!(
+            "  <div class=\"footer\">本验收单离线生成（规划更新日期：{}），配套规划、配置快照、Diff 与体检报告均归档于同一交付压缩包内。{}\n  </div>\n</div>\n</body>\n</html>\n",
+            esc(&dash(&ctx.plan_updated)),
+            footer_brand_html
+        ));
+    }
 
     html
 }
@@ -894,6 +1177,16 @@ fn prepare_handover_context(
         .map(str::trim)
         .unwrap_or("")
         .to_string();
+    let lang = if req
+        .lang
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase().starts_with("en"))
+        .unwrap_or(false)
+    {
+        "en".to_string()
+    } else {
+        "zh-CN".to_string()
+    };
     let ctx = HtmlContext {
         project: project_display,
         report_header,
@@ -946,6 +1239,7 @@ fn prepare_handover_context(
         include_healthcheck: req.include_healthcheck,
         include_diff: req.include_diff,
         include_raw_backups: req.include_raw_backups,
+        lang,
     };
 
     Ok(PreparedHandover {
@@ -1375,6 +1669,88 @@ mod tests {
         assert!(html_clean.contains("交换机项目竣工验收单"));
         let zip_clean = export_handover_zip(&dir, &req_clean).expect("zip clean");
         assert!(zip_clean.file_name.starts_with("中心机房割接_Handover_"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn handover_english_report_and_zip_localize_sections_and_keep_brand_toggle() {
+        let dir = temp_data_dir("english");
+        plans::save_plan(&paths::plans_dir(&dir), "plan.example.json", sample_plan())
+            .expect("save plan");
+
+        let req_en = HandoverRequest {
+            project_name: Some("Riverside Campus Phase 1".to_string()),
+            client_name: Some("Riverside Property Management".to_string()),
+            contractor_name: Some("Hengxin Network Engineering".to_string()),
+            operator: Some("Zhang".to_string()),
+            acceptance_date: Some("2027-01-15".to_string()),
+            report_header: Some("East China Integration Dept".to_string()),
+            show_footer_brand: true,
+            before_cfg: Some("vlan 10\n".to_string()),
+            after_cfg: Some("vlan 10\nvlan 99\n".to_string()),
+            healthcheck_report: Some(serde_json::json!({
+                "overall_status": "ok",
+                "summary_counts": { "critical": 0, "warn": 1, "ok": 3 },
+                "sections": []
+            })),
+            include_plan_vlans: true,
+            include_devices: true,
+            include_healthcheck: true,
+            include_diff: true,
+            include_raw_backups: false,
+            lang: Some("en".to_string()),
+            ..Default::default()
+        };
+
+        let (title, html) = preview_handover_html(&dir, &req_en).expect("en preview ok");
+        assert_eq!(title, "Riverside Campus Phase 1");
+        assert!(html.contains("<html lang=\"en\">"));
+        assert!(html.contains("Switch Project Acceptance Report"));
+        assert!(html.contains("1. Project Overview"));
+        assert!(html.contains("2. VLAN Plan"));
+        assert!(html.contains("3. Switch Inventory"));
+        assert!(html.contains("Configuration Change Diff Summary"));
+        assert!(html.contains("Read-Only Health Check Summary"));
+        assert!(html.contains("Acceptance Conclusion & Signatures"));
+        assert!(html.contains("Generated by SwitchKit"));
+        assert!(html.contains("Riverside Property Management"));
+        assert!(!html.contains("交换机项目竣工验收单"));
+        assert!(!html.contains("项目概况"));
+        assert!(!html.contains("http://"));
+        assert!(!html.contains("https://"));
+
+        // 关闭页脚标识 + 英文：零水印
+        let req_en_clean = HandoverRequest {
+            project_name: Some("Riverside Campus Phase 1".to_string()),
+            show_footer_brand: false,
+            lang: Some("EN".to_string()),
+            ..Default::default()
+        };
+        let (_, html_clean) = preview_handover_html(&dir, &req_en_clean).expect("en clean ok");
+        assert!(!html_clean.contains("SwitchKit"));
+        assert!(html_clean.contains("<html lang=\"en\">"));
+        assert!(html_clean.contains("Switch Project Acceptance Report"));
+
+        // 中文默认（lang 缺省）保持原样
+        let req_zh = HandoverRequest {
+            project_name: Some("中心机房割接".to_string()),
+            ..Default::default()
+        };
+        let (_, html_zh) = preview_handover_html(&dir, &req_zh).expect("zh preview ok");
+        assert!(html_zh.contains("<html lang=\"zh-CN\">"));
+        assert!(html_zh.contains("交换机项目竣工验收单"));
+
+        let zip_en = export_handover_zip(&dir, &req_en).expect("en zip ok");
+        assert!(zip_en.file_name.contains("Handover_"));
+        let zip_path = paths::output_dir(&dir)
+            .join("handover")
+            .join(&zip_en.file_name);
+        let mut archive = ZipArchive::new(Cursor::new(fs::read(zip_path).unwrap())).unwrap();
+        let zip_html = read_zip_entry(&mut archive, "00_项目竣工验收单.html");
+        assert!(zip_html.contains("<html lang=\"en\">"));
+        assert!(zip_html.contains("Switch Project Acceptance Report"));
+        assert!(zip_html.contains("Riverside Property Management"));
 
         let _ = fs::remove_dir_all(&dir);
     }

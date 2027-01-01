@@ -21,6 +21,8 @@
 2. Extract or install, then double-click `switchkit.exe` to open the native desktop window. If WebView2 Runtime is missing, SwitchKit automatically switches to system browser mode with the full feature set;
 3. **No switch on hand?** In "Connect & Discovery", pick the built-in **simulation mode** (for example the "Huawei two-phase" scenario) and click "Connect & read-only discovery" to try the full flow. Health checks, preflight review, configuration comparison, and handover reports all work without a real device, account, or API key.
 
+- **Interface language**: switch between Simplified Chinese / English with one click in the top bar; the first launch follows the system language and your manual choice is remembered locally.
+
 ### Use case 1: Read-only health check for an unfamiliar site, with log highlighting and command snippets
 
 Walking into an unfamiliar equipment room with a switch of unknown history is risky — a single stray write command can take down production. In "Read-only Health Check", choose the vendor and click "Run health check". SwitchKit uses **read-only commands only** to check port errors/err-disable, PoE overload, MAC/ARP tables, and STP blocking, then grades findings as critical, warning, or healthy.

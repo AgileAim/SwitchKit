@@ -10,6 +10,9 @@ pub struct PreflightRequest {
     pub management_vlan: Option<u16>,
     #[serde(default, alias = "managementIp")]
     pub management_ip: Option<String>,
+    /// 界面语言（"zh-CN" 或 "en"）；"en" 时返回英文标题 / 详情 / 建议。
+    #[serde(default, alias = "uiLang")]
+    pub lang: Option<String>,
 }
 
 impl Default for PreflightRequest {
@@ -19,6 +22,7 @@ impl Default for PreflightRequest {
             commands: Vec::new(),
             management_vlan: None,
             management_ip: None,
+            lang: None,
         }
     }
 }
@@ -198,6 +202,11 @@ pub fn run_preflight(req: &PreflightRequest) -> PreflightReport {
             v.to_ascii_lowercase()
         }
     };
+    let en = req
+        .lang
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase().starts_with("en"))
+        .unwrap_or(false);
 
     let mut findings: Vec<PreflightFinding> = Vec::new();
     let mut current_interface: Option<String> = None;
@@ -475,6 +484,19 @@ pub fn run_preflight(req: &PreflightRequest) -> PreflightReport {
         }
     }
 
+    if en {
+        let mgmt_desc_en = match req.management_ip.as_deref().map(str::trim) {
+            Some(ip) if !ip.is_empty() => {
+                format!("management VLAN {mgmt_vlan} (management IP {ip})")
+            }
+            _ => format!("management VLAN {mgmt_vlan}"),
+        };
+        findings = findings
+            .into_iter()
+            .map(|f| localize_finding_en(f, mgmt_vlan, &mgmt_desc_en, &vendor_ctx))
+            .collect();
+    }
+
     let critical_count = findings
         .iter()
         .filter(|f| f.severity == "critical")
@@ -499,6 +521,193 @@ pub fn run_preflight(req: &PreflightRequest) -> PreflightReport {
     }
 }
 
+fn localize_finding_en(
+    mut f: PreflightFinding,
+    mgmt_vlan: u16,
+    mgmt_desc: &str,
+    vendor: &str,
+) -> PreflightFinding {
+    let cmd = f.command.trim().to_string();
+    let lower = cmd.to_ascii_lowercase();
+    let after = |prefix: &str| -> String {
+        lower
+            .strip_prefix(prefix)
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string()
+    };
+    let detail_text = f.detail.clone();
+    let view_iface = detail_text
+        .split("管理接口 ")
+        .nth(1)
+        .and_then(|s| s.split(" 视图").next())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let (title, detail, suggestion): (String, String, String) = match f.rule_id.as_str() {
+        "trunk_allowed_vlan_none" => (
+            "Trunk allowed VLAN list set to none clears all VLANs".into(),
+            format!("This command clears the Trunk allowed VLAN list, immediately interrupting {mgmt_desc} and the whole link."),
+            "Do not use none; use add / remove for precise changes and keep the uplink and management VLANs allowed.".into(),
+        ),
+        "trunk_remove_mgmt_vlan" => {
+            if lower.starts_with("switchport trunk allowed vlan except") {
+                let list = after("switchport trunk allowed vlan except");
+                (
+                    "Trunk allowed except list excludes the management VLAN".into(),
+                    format!("except list [{list}] excludes management VLAN {mgmt_vlan}; {mgmt_desc} will become unreachable."),
+                    "Remove the management VLAN from the except list, or use add to allow VLANs incrementally.".into(),
+                )
+            } else {
+                let list = after("switchport trunk allowed vlan remove");
+                (
+                    "Trunk allowed VLAN list removes a management/uplink VLAN".into(),
+                    format!("remove list [{list}] contains management VLAN {mgmt_vlan} or all; {mgmt_desc} will become unreachable."),
+                    "Before removing the management VLAN, confirm an out-of-band/direct path exists; remove only unrelated service VLANs or use add.".into(),
+                )
+            }
+        }
+        "trunk_remove_other_vlans" => {
+            let list = after("switchport trunk allowed vlan remove");
+            (
+                "Trunk allowed VLAN list removes service VLANs".into(),
+                format!("remove list [{list}] does not include management VLAN {mgmt_vlan}, but may affect downstream services."),
+                "Confirm the removed VLANs carry no live services or have been announced; keep a rollback plan.".into(),
+            )
+        }
+        "trunk_overwrite_allowed_vlan" => {
+            let rest = after("switchport trunk allowed vlan");
+            (
+                "Cisco Trunk allowed VLAN list is missing add and will overwrite existing VLANs".into(),
+                format!("'switchport trunk allowed vlan {rest}' overwrites the allowed list with [{rest}]; existing uplink/management VLANs will be removed and {mgmt_desc} may immediately become unreachable."),
+                "Use 'switchport trunk allowed vlan add <vlan list>' to allow VLANs incrementally, and confirm the management VLAN is included.".into(),
+            )
+        }
+        "trunk_undo_allow_pass_all" => {
+            let prefix = if lower.starts_with("undo port trunk allow-pass vlan") {
+                "undo port trunk allow-pass vlan"
+            } else {
+                "undo port trunk permit vlan"
+            };
+            (
+                "Revokes all Trunk allowed VLANs".into(),
+                format!("{prefix} with an empty parameter or all clears the Trunk allowed VLAN list; {mgmt_desc} is immediately interrupted."),
+                "Do not revoke the whole Trunk allowed VLAN list; remove only specific unrelated VLANs and avoid the management VLAN.".into(),
+            )
+        }
+        "trunk_undo_allow_pass_mgmt" => {
+            let prefix = if lower.starts_with("undo port trunk allow-pass vlan") {
+                "undo port trunk allow-pass vlan"
+            } else {
+                "undo port trunk permit vlan"
+            };
+            let rest = after(&format!("{prefix} "));
+            (
+                "Trunk revoke list includes the management VLAN or all".into(),
+                format!("'{prefix} {rest}' removes management VLAN {mgmt_vlan} or all VLANs; {mgmt_desc} will become unreachable."),
+                "Use an explicit VLAN list that excludes the management VLAN, or establish out-of-band management first.".into(),
+            )
+        }
+        "trunk_undo_allow_pass_other" => {
+            let prefix = if lower.starts_with("undo port trunk allow-pass vlan") {
+                "undo port trunk allow-pass vlan"
+            } else {
+                "undo port trunk permit vlan"
+            };
+            let rest = after(&format!("{prefix} "));
+            (
+                "Trunk revoke list removes service VLANs".into(),
+                format!("'{prefix} {rest}' does not include management VLAN {mgmt_vlan}, but may affect service forwarding."),
+                "Confirm the affected VLANs carry no live services; run in a maintenance window with a rollback script.".into(),
+            )
+        }
+        "mgmt_vlan_removed" => (
+            "Deletes the management VLAN".into(),
+            format!("Command '{cmd}' deletes management VLAN {mgmt_vlan} ({mgmt_desc}); the whole management plane becomes unreachable immediately."),
+            "Do not delete the management VLAN. To migrate it, configure and verify the new management VLAN/IP before removing the old one.".into(),
+        ),
+        "mgmt_interface_removed" => {
+            let name = if let Some(rest) = lower.strip_prefix("undo interface") {
+                rest.trim().to_string()
+            } else if let Some(rest) = lower.strip_prefix("no interface") {
+                rest.trim().to_string()
+            } else {
+                String::new()
+            };
+            (
+                "Deletes the management interface".into(),
+                format!("Command '{cmd}' deletes management interface {name}; {mgmt_desc} will become unreachable."),
+                "Do not delete the management interface. If a rebuild is required, prepare Console/out-of-band access and a rollback plan first.".into(),
+            )
+        }
+        "mgmt_interface_shutdown" => (
+            "Executes shutdown inside the management interface view".into(),
+            format!("Currently in management interface {view_iface} view; executing '{cmd}' shuts it down and {mgmt_desc} becomes unreachable immediately."),
+            "Never shut down the management interface; if done by mistake, immediately run undo shutdown / no shutdown via Console or out-of-band access.".into(),
+        ),
+        "mgmt_interface_ip_removed" => (
+            "Removes the management IP inside the management interface view".into(),
+            format!("Currently in management interface {view_iface} view; executing '{cmd}' clears the management IP and {mgmt_desc} becomes unreachable immediately."),
+            "Do not clear the management interface IP; verify the new address is reachable and operate in a maintenance window if changing it.".into(),
+        ),
+        "default_route_removed" => (
+            "Deletes the default route".into(),
+            format!("Command '{cmd}' deletes default route 0.0.0.0/0, which may immediately cut off cross-subnet management and remote sessions."),
+            "Do not delete the default route in a live remote session; configure and verify a new default route first if adjustment is required.".into(),
+        ),
+        "reset_saved_config" => (
+            "Clears the saved configuration".into(),
+            format!("Command '{cmd}' clears the startup config; the device returns to factory defaults after reboot."),
+            "Never run this on site; back up the config and confirm the device can be reprovisioned on site if a reset is required.".into(),
+        ),
+        "erase_startup_config" => (
+            "Erases the startup configuration".into(),
+            format!("Command '{cmd}' erases startup-config; all configuration is lost after reboot."),
+            "Never run this on site; export a before snapshot and obtain written customer authorization first.".into(),
+        ),
+        "write_erase" => (
+            "Erases the NVRAM configuration".into(),
+            format!("Command '{cmd}' clears the device NVRAM configuration."),
+            "Never run this on site; arrange a downtime window and out-of-band access if a factory reset is required.".into(),
+        ),
+        "format_storage" => (
+            "Formats the storage medium".into(),
+            format!("Command '{cmd}' formats device storage; the system and configuration may be completely destroyed."),
+            "Never run format-type commands.".into(),
+        ),
+        "reboot_device" => (
+            "Reboots the device".into(),
+            format!("Command '{cmd}' reboots the switch and will cause a network outage during field debugging."),
+            "Remove the reboot command; request a downtime window and confirm the configuration is saved if a reboot is truly required.".into(),
+        ),
+        "reload_device" => (
+            "Reloads the device".into(),
+            format!("Command '{cmd}' reloads the device and will cause a network outage during field debugging."),
+            "Remove the reload command; request a downtime window and confirm the configuration is saved if a reload is truly required.".into(),
+        ),
+        "acl_clear_all" => {
+            if lower == "undo acl all" {
+                (
+                    "Clears all ACL policies".into(),
+                    format!("Command '{cmd}' deletes all ACLs on the device and may break security policies."),
+                    "Confirm the ACL configuration has been backed up before clearing ACLs on site.".into(),
+                )
+            } else {
+                (
+                    "Deletes ACL entries".into(),
+                    format!("Command '{cmd}' deletes the specified/all ACL entries and may affect access control."),
+                    "Confirm only the target ACL is deleted and the original rules have been recorded.".into(),
+                )
+            }
+        }
+        _ => (f.title.clone(), detail_text.clone(), f.suggestion.clone()),
+    };
+    f.title = title;
+    f.detail = format!("[{vendor}] {detail}");
+    f.suggestion = suggestion;
+    f
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -509,6 +718,7 @@ mod tests {
             commands: cmds.iter().map(|s| (*s).to_string()).collect(),
             management_vlan: Some(99),
             management_ip: Some("192.168.99.10".to_string()),
+            lang: None,
         }
     }
 
@@ -716,5 +926,34 @@ mod tests {
         assert!(mgmt_ids.is_empty(), "findings: {:?}", rep.findings);
         assert!(rep.passed);
         assert_eq!(rep.risk_level, "safe");
+    }
+
+    #[test]
+    fn english_preflight_returns_english_title_detail_and_suggestion() {
+        let req = PreflightRequest {
+            vendor_id: "cisco_ios".to_string(),
+            commands: vec![
+                "interface GigabitEthernet1/0/48".to_string(),
+                "switchport trunk allowed vlan 10,20,30".to_string(),
+            ],
+            management_vlan: Some(99),
+            management_ip: Some("192.168.99.10".to_string()),
+            lang: Some("en".to_string()),
+        };
+        let rep = run_preflight(&req);
+        assert!(!rep.passed);
+        assert_eq!(rep.risk_level, "critical");
+        assert_eq!(rep.findings.len(), 1);
+        let f = &rep.findings[0];
+        assert_eq!(f.rule_id, "trunk_overwrite_allowed_vlan");
+        assert!(f.title.contains("missing add"), "title: {}", f.title);
+        assert!(f.detail.contains("management VLAN 99"), "detail: {}", f.detail);
+        assert!(f.detail.contains("management IP 192.168.99.10"), "detail: {}", f.detail);
+        assert!(f.suggestion.contains("switchport trunk allowed vlan add"), "suggestion: {}", f.suggestion);
+        assert!(!f.title.contains("漏写"), "must be English: {}", f.title);
+
+        let req_zh = PreflightRequest { lang: None, ..req.clone() };
+        let rep_zh = run_preflight(&req_zh);
+        assert!(rep_zh.findings[0].title.contains("漏写 add"));
     }
 }
