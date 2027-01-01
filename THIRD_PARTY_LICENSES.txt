@@ -1,6 +1,6 @@
 SwitchKit Third-Party Rust Dependencies License Manifest
 Copyright (c) 2027 AgileAim (SwitchKit itself is licensed under the MIT License)
-Total third-party crates in resolved dependency graph: 543
+Total third-party crates in resolved dependency graph: 544
 ==============================================================================
 
 - adler2 v2.0.1
@@ -30,9 +30,6 @@ Total third-party crates in resolved dependency graph: 543
 - anyhow v1.0.105
   License: MIT OR Apache-2.0
   Repository: https://github.com/dtolnay/anyhow
-- arbitrary v1.5.0
-  License: MIT OR Apache-2.0
-  Repository: https://github.com/rust-fuzz/arbitrary/
 - argon2 v0.6.0
   License: MIT OR Apache-2.0
   Repository: https://github.com/RustCrypto/password-hashes
@@ -177,6 +174,9 @@ Total third-party crates in resolved dependency graph: 543
 - const-oid v0.10.3
   License: Apache-2.0 OR MIT
   Repository: https://github.com/RustCrypto/formats
+- constant_time_eq v0.6.2
+  License: CC0-1.0 OR MIT-0 OR Apache-2.0
+  Repository: https://codeberg.org/cesarb/constant_time_eq
 - cookie v0.18.4
   License: MIT OR Apache-2.0
   Repository: https://github.com/SergioBenitez/cookie-rs
@@ -258,9 +258,6 @@ Total third-party crates in resolved dependency graph: 543
 - deranged v0.5.9
   License: MIT OR Apache-2.0
   Repository: https://github.com/jhpratt/deranged
-- derive_arbitrary v1.5.0
-  License: MIT OR Apache-2.0
-  Repository: https://github.com/rust-fuzz/arbitrary
 - derive_more v2.1.1
   License: MIT
   Repository: https://github.com/JelteF/derive_more
@@ -1333,6 +1330,9 @@ Total third-party crates in resolved dependency graph: 543
 - try-lock v0.2.5
   License: MIT
   Repository: https://github.com/seanmonstar/try-lock
+- typed-path v0.13.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/chipsenkbeil/typed-path
 - typeid v1.0.3
   License: MIT OR Apache-2.0
   Repository: https://github.com/dtolnay/typeid
@@ -1609,6 +1609,9 @@ Total third-party crates in resolved dependency graph: 543
 - zeroize v1.9.2
   License: Apache-2.0 OR MIT
   Repository: https://github.com/RustCrypto/utils
+- zeroize_derive v1.5.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/utils
 - zerotrie v0.2.5
   License: Unicode-3.0
   Repository: https://github.com/unicode-org/icu4x
@@ -1618,9 +1621,9 @@ Total third-party crates in resolved dependency graph: 543
 - zerovec-derive v0.11.7
   License: Unicode-3.0
   Repository: https://github.com/unicode-org/icu4x
-- zip v2.6.1
+- zip v9.10.1
   License: MIT
-  Repository: https://github.com/zip-rs/zip2.git
+  Repository: https://github.com/zip-rs/zip2
 - zlib-rs v0.6.10
   License: Zlib
   Repository: https://github.com/trifectatechfoundation/zlib-rs

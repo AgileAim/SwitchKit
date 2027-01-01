@@ -1728,7 +1728,10 @@ mod tests {
         assert!(bytes.starts_with(b"PK"));
         let mut archive =
             zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("valid handover zip");
-        let names: Vec<String> = archive.file_names().map(str::to_string).collect();
+        let names: Vec<String> = archive
+            .file_names()
+            .map(|n| n.expect("valid zip entry name").into_owned())
+            .collect();
         for expected in [
             "00_项目竣工验收单.html",
             "01_项目规划.json",
@@ -1807,7 +1810,10 @@ mod tests {
             .contains("application/zip"));
         let mut archive =
             zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("valid feedback zip");
-        let names: Vec<String> = archive.file_names().map(str::to_string).collect();
+        let names: Vec<String> = archive
+            .file_names()
+            .map(|n| n.expect("valid zip entry name").into_owned())
+            .collect();
         for expected in [
             "00_meta.json",
             "01_discover_sanitized.txt",

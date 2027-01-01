@@ -1459,7 +1459,10 @@ mod tests {
         let bytes = fs::read(&zip_path).expect("read zip");
         assert_eq!(res.size_bytes, bytes.len() as u64);
         let mut archive = ZipArchive::new(Cursor::new(bytes)).expect("valid zip");
-        let names: Vec<String> = archive.file_names().map(str::to_string).collect();
+        let names: Vec<String> = archive
+            .file_names()
+            .map(|n| n.expect("valid zip entry name").into_owned())
+            .collect();
         for expected in [
             "00_项目竣工验收单.html",
             "01_项目规划.json",

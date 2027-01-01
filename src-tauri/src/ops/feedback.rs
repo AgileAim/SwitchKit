@@ -219,7 +219,7 @@ mod tests {
         let mut out = Vec::new();
         for i in 0..archive.len() {
             let mut file = archive.by_index(i).expect("entry");
-            let name = file.name().to_string();
+            let name = file.name().expect("valid zip entry name").into_owned();
             let mut text = String::new();
             file.read_to_string(&mut text).expect("utf8 entry");
             out.push((name, text));
