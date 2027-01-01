@@ -173,3 +173,9 @@ cargo test
 # 编译 Release 优化单文件
 cargo build --release
 ```
+
+---
+
+## 社区与鸣谢
+
+- 感谢 [LINUX DO](https://linux.do/) 社区的技术交流与开源氛围支持，欢迎在社区与 GitHub Issues 中反馈使用体验与冷门交换机适配线索。

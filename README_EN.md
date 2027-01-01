@@ -174,3 +174,9 @@ cargo test
 # Build the optimized single-file release
 cargo build --release
 ```
+
+---
+
+## Community & Acknowledgments
+
+- Thanks to the [LINUX DO](https://linux.do/) community for open-source discussion and feedback. Issues, PRs, and less-common switch dialect clues are always welcome.
