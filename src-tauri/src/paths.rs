@@ -55,3 +55,15 @@ pub fn plans_dir(data_dir: &Path) -> PathBuf {
 pub fn vendors_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("vendors")
 }
+
+pub fn backups_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("backups")
+}
+
+pub fn output_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("output")
+}
+
+pub fn config_toml_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("config.toml")
+}

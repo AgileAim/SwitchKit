@@ -8,6 +8,8 @@ _tmp/
 _backup/
 _archive/
 output/
+backups/
+dist/
 logs/
 *.log
 *.bak
@@ -18,7 +20,10 @@ Thumbs.db
 .DS_Store
 
 # Secrets / local AI credentials (never commit)
+config.toml
+!config.toml.example
 .env
-*.secret
+*.key
+*secret*
 secrets/
 config.local.json

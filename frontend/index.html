@@ -3,90 +3,669 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SwitchKit v2 — 现场交换机调试便携工作台</title>
+  <title>SwitchKit v2 — 现场多品牌交换机调试工作台</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="logo">S2</div>
-      <div>
-        <div class="brand-title">SwitchKit v2 <span class="badge" id="modeBadge">检测中</span></div>
-        <div class="brand-sub" id="serverMeta">正在连接本地便携服务...</div>
+  <div class="app-shell">
+    <!-- 左侧精简工程导航栏 -->
+    <aside class="nav-rail" aria-label="主工作区导航">
+      <div class="rail-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="6" width="20" height="12" rx="3"></rect>
+            <circle cx="6.5" cy="12" r="1.3" fill="currentColor" stroke="none"></circle>
+            <circle cx="10.5" cy="12" r="1.3" fill="currentColor" stroke="none"></circle>
+            <path d="M14.5 10.5h3M14.5 13.5h3" stroke-linecap="round"></path>
+          </svg>
+        </div>
+        <div class="rail-brand-text">
+          <span class="rail-title">SwitchKit</span>
+          <span class="rail-ver" id="railVersion">v2.0</span>
+        </div>
       </div>
+
+      <nav class="rail-menu">
+        <button class="nav-item active" data-view="plans" title="方案与项目槽位 (Alt+1)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-13Z"></path>
+            <path d="M8 8h8M8 12h8M8 16h5" stroke-linecap="round"></path>
+          </svg>
+          <span>方案与槽位</span>
+        </button>
+        <button class="nav-item" data-view="connect" title="设备连接与冷门机只读摸底 (Alt+2)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M8 9l3 3-3 3M13 15h3" stroke-linecap="round" stroke-linejoin="round"></path>
+            <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+          </svg>
+          <span>连接与摸底</span>
+        </button>
+        <button class="nav-item" data-view="health" title="只读一键体检与 MAC/IP 定位 (Alt+3)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 12h4l2.5-6 5 12 2.5-6H21" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span>只读一键体检</span>
+        </button>
+        <button class="nav-item" data-view="apply" title="防失联预审、三道保险下发与高亮 Diff (Alt+4)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M12 3l7 3.5v5c0 4.8-3 8.3-7 9.5-4-1.2-7-4.7-7-9.5v-5L12 3Z"></path>
+            <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span>安全下发与 Diff</span>
+        </button>
+        <button class="nav-item" data-view="ai" title="BYOK AI 副驾、配置翻译与社区反馈 (Alt+5)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M12 3v3M12 18v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M3 12h3M18 12h3M4.9 19.1L7 17M17 7l2.1-2.1" stroke-linecap="round"></path>
+            <circle cx="12" cy="12" r="4"></circle>
+          </svg>
+          <span>AI 副驾与设置</span>
+        </button>
+      </nav>
+
+      <div class="rail-footer">
+        <div class="rail-stat">
+          <span class="muted">品牌规则包</span>
+          <strong id="railVendorsCount">8</strong>
+        </div>
+        <div class="rail-stat">
+          <span class="muted">项目槽位</span>
+          <strong id="railPlansCount">1</strong>
+        </div>
+        <div class="rail-dir mono" id="railDataDir" title="便携数据根目录">便携目录加载中...</div>
+      </div>
+    </aside>
+
+    <!-- 右侧主容器 -->
+    <div class="workspace-wrap">
+      <!-- 顶部一体化状态栏 -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="app-heading">SwitchKit v2</h1>
+          <span class="mode-pill" id="modeBadge">检测中</span>
+          <button class="conn-pill" id="connPillBtn" title="点击切换传输目标或离线 Mock 演示模式">
+            <span class="dot dot-mock" id="connDot"></span>
+            <span id="connSummaryText">离线 Mock · huawei_two_phase</span>
+          </button>
+        </div>
+
+        <div class="topbar-right">
+          <div class="theme-seg" role="group" aria-label="界面主题切换">
+            <button class="seg-btn active" data-theme-pref="system" title="自动跟随 Windows 系统浅色/深色设置">跟随系统</button>
+            <button class="seg-btn" data-theme-pref="light" title="暖米白护眼浅色主题">护眼浅色</button>
+            <button class="seg-btn" data-theme-pref="dark" title="低眩光柔和深色主题">柔和深色</button>
+          </div>
+          <button class="btn btn-subtle" id="globalRefreshBtn" title="刷新本地状态与方案数据">刷新</button>
+          <button class="btn btn-primary" id="openBrowserBtn" title="在系统默认浏览器中打开同一本地服务实例">在浏览器打开</button>
+        </div>
+      </header>
+
+      <!-- 无 WebView2 自动退化温和兼容提示条 -->
+      <div class="compat-banner hidden" id="compatBanner">
+        <span class="compat-tag">兼容模式</span>
+        <span id="compatNoticeText">当前环境未检测到 WebView2，已自动切换为系统浏览器模式，全部现场调试与离线功能均可正常使用。</span>
+      </div>
+
+      <!-- 全局轻提示栏 -->
+      <div class="toast-bar hidden" id="globalToast"></div>
+
+      <!-- 五大核心视图区 -->
+      <main class="views-host">
+
+        <!-- 视图 1：方案与槽位（100% 兼容 v1 plans/*.json） -->
+        <section class="view-pane active" id="view-plans">
+          <div class="view-header">
+            <div>
+              <h2>项目规划与多槽位管理</h2>
+              <p class="sub">100% 兼容 v1 <code>plans/*.json</code> 结构，无损保留扩展字段，全程保存在便携目录</p>
+            </div>
+            <div class="toolbar-row">
+              <input type="text" id="newPlanNameInput" class="input" placeholder="新建文件名，如 b2_cctv.json" />
+              <button class="btn" id="createPlanBtn">+ 新建槽位</button>
+              <label class="btn file-label">
+                导入 JSON
+                <input type="file" id="importPlanFileInput" accept=".json,application/json" hidden />
+              </label>
+              <button class="btn" id="exportPlanJsonBtn">导出当前 JSON</button>
+            </div>
+          </div>
+
+          <div class="drop-banner" id="planDropZone">
+            <div>
+              <strong>将现场规划 <code>.json</code> 文件直接拖放到此处，或使用右上角导入</strong>
+              <span class="muted">支持多个弱电间项目槽位独立并存，点击下方卡片即可瞬时切换</span>
+            </div>
+          </div>
+
+          <div class="slots-strip" id="slotsGrid"></div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="row-gap">
+                <strong id="activePlanTitle">未选择方案</strong>
+                <span class="tag" id="activePlanBadge">只读/待选</span>
+              </div>
+              <div class="row-gap">
+                <div class="sub-tabs" id="planEditModeTabs">
+                  <button class="sub-tab active" data-plan-tab="visual">可视化填表</button>
+                  <button class="sub-tab" data-plan-tab="json">JSON 原文</button>
+                  <button class="sub-tab" data-plan-tab="vendors">8 品牌规则包速览</button>
+                </div>
+                <button class="btn btn-primary" id="savePlanBtn" disabled>保存方案</button>
+                <button class="btn btn-danger" id="deletePlanBtn" disabled>删除槽位</button>
+              </div>
+            </div>
+
+            <!-- 子面板 A：可视化编辑 -->
+            <div class="plan-subpane active" id="planPaneVisual">
+              <div class="form-grid-4">
+                <label class="field">
+                  <span>项目名称 (project)</span>
+                  <input type="text" id="pfProject" class="input" placeholder="如：A栋办公与安防网" />
+                </label>
+                <label class="field">
+                  <span>站点/弱电间 (site)</span>
+                  <input type="text" id="pfSite" class="input" placeholder="如：3F 弱电间" />
+                </label>
+                <label class="field">
+                  <span>管理 VLAN (management_vlan)</span>
+                  <input type="number" id="pfMgmtVlan" class="input mono" min="1" max="4094" placeholder="99" />
+                </label>
+                <label class="field">
+                  <span>更新日期 (updated)</span>
+                  <input type="text" id="pfUpdated" class="input mono" placeholder="2027-01-01" />
+                </label>
+              </div>
+
+              <div class="split-2 mt-14">
+                <div class="subcard">
+                  <div class="subcard-head">
+                    <strong>VLAN 规划表</strong>
+                    <button class="btn btn-xs" id="addVlanRowBtn">+ 添加 VLAN</button>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="data-table" id="vlanVisualTable">
+                      <thead>
+                        <tr><th>VLAN ID</th><th>名称</th><th>网段 (Subnet)</th><th>网关</th><th>备注</th><th></th></tr>
+                      </thead>
+                      <tbody></tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div class="subcard">
+                  <div class="subcard-head">
+                    <strong>交换机台账与快捷生成</strong>
+                    <button class="btn btn-xs" id="addDeviceRowBtn">+ 添加设备</button>
+                  </div>
+                  <div class="table-wrap">
+                    <table class="data-table" id="deviceVisualTable">
+                      <thead>
+                        <tr><th>主机名</th><th>角色</th><th>品牌方言</th><th>型号</th><th>管理 IP</th><th>动作</th></tr>
+                      </thead>
+                      <tbody></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 子面板 B：JSON 原文编辑 -->
+            <div class="plan-subpane" id="planPaneJson">
+              <textarea id="planJsonEditor" class="code-area" rows="16" spellcheck="false" placeholder="在此编辑或粘贴兼容 v1 的规划 JSON..."></textarea>
+            </div>
+
+            <!-- 子面板 C：8 大外置品牌方言与生效策略 -->
+            <div class="plan-subpane" id="planPaneVendors">
+              <div class="vendors-cards" id="vendorsCardsGrid"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 视图 2：设备连接与冷门机只读摸底 -->
+        <section class="view-pane" id="view-connect">
+          <div class="view-header">
+            <div>
+              <h2>设备连接与冷门机只读自动摸底</h2>
+              <p class="sub">统一配置串口 Console / 纯 Rust SSH / 离线 Mock 通道；只读摸底全程受白+黑双闸硬护栏保护并默认自动脱敏</p>
+            </div>
+            <div class="toolbar-row">
+              <button class="btn" id="quickMockToggleBtn">一键切回离线 Mock 演示</button>
+              <button class="btn btn-primary" id="runProbeBtn">探测提示符 (/api/probe)</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <strong>统一通信通道配置（全局联动体检与下发视图）</strong>
+              <div class="sub-tabs" id="transportKindTabs">
+                <button class="sub-tab active" data-transport="mock">离线 Mock 模拟机</button>
+                <button class="sub-tab" data-transport="serial">串口 Console (COM)</button>
+                <button class="sub-tab" data-transport="ssh">纯 Rust SSH</button>
+              </div>
+            </div>
+
+            <!-- Mock 参数 -->
+            <div class="transport-form active" id="tf-mock">
+              <div class="form-grid-3">
+                <label class="field">
+                  <span>内置模拟交换机场景</span>
+                  <select id="mockScenarioSelect" class="input">
+                    <option value="huawei_two_phase">华为 VRP 两阶段提交 + 多页回显 (huawei_two_phase)</option>
+                    <option value="cisco_missing_activation">思科 IOS 漏启用端口 + 策略未应用 (cisco_missing_activation)</option>
+                    <option value="unknown_cold_switch">冷门工业交换机只读探测与脱敏测试 (unknown_cold_switch)</option>
+                  </select>
+                </label>
+                <div class="field-hint-box">
+                  <strong>无硬件现场预演 / 教学模式</strong>
+                  <span class="muted">无需真实交换机即可完整演练自动翻页、冷门机摸底、4 项异常体检、防失联拦截与配置未生效三道保险。</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 串口参数 -->
+            <div class="transport-form" id="tf-serial">
+              <div class="form-grid-4">
+                <label class="field">
+                  <span>本机串口 (COM)</span>
+                  <div class="row-gap">
+                    <select id="serialPortSelect" class="input"></select>
+                    <button class="btn btn-xs" id="refreshPortsBtn">刷新</button>
+                  </div>
+                </label>
+                <label class="field">
+                  <span>波特率 (Baud)</span>
+                  <select id="serialBaudSelect" class="input mono">
+                    <option value="9600">9600（主流默认）</option>
+                    <option value="38400">38400（TP-Link JetStream 常见）</option>
+                    <option value="57600">57600</option>
+                    <option value="115200">115200（部分新款/高速口）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>多波特率自动探测勾选</span>
+                  <label class="check-inline">
+                    <input type="checkbox" id="serialAutoBaudCheck" checked />
+                    <span>探测时依次尝试 9600/115200/38400/57600</span>
+                  </label>
+                </label>
+                <label class="field">
+                  <span>单步超时 (ms)</span>
+                  <input type="number" id="serialTimeoutInput" class="input mono" value="4000" min="500" max="15000" />
+                </label>
+              </div>
+            </div>
+
+            <!-- SSH 参数 -->
+            <div class="transport-form" id="tf-ssh">
+              <div class="form-grid-4">
+                <label class="field">
+                  <span>设备管理 IP / 主机</span>
+                  <input type="text" id="sshHostInput" class="input mono" placeholder="192.168.99.1" />
+                </label>
+                <label class="field">
+                  <span>SSH 端口</span>
+                  <input type="number" id="sshPortInput" class="input mono" value="22" min="1" max="65535" />
+                </label>
+                <label class="field">
+                  <span>用户名</span>
+                  <input type="text" id="sshUserInput" class="input mono" placeholder="admin" />
+                </label>
+                <label class="field">
+                  <span>密码（仅内存会话，绝不落盘）</span>
+                  <input type="password" id="sshPassInput" class="input mono" placeholder="现场输入会话密码" autocomplete="off" />
+                </label>
+              </div>
+            </div>
+
+            <div class="probe-result-strip" id="probeResultStrip">
+              <span class="muted">点击右上角「探测提示符」验证当前通道连通性与设备提示符。</span>
+            </div>
+          </div>
+
+          <div class="card mt-14">
+            <div class="card-head">
+              <div>
+                <strong>冷门机 / 未知机型只读自动探命令</strong>
+                <span class="muted ml-8">依次尝试 <code>?</code> / <code>help</code> 与多方言只读命令，违规写命令将被 <code>assert_readonly_cmd()</code> 硬拦截</span>
+              </div>
+              <div class="row-gap">
+                <label class="check-inline">
+                  <input type="checkbox" id="discoverSanitizeCheck" checked />
+                  <span>自动脱敏密码/IP/SN/MAC</span>
+                </label>
+                <button class="btn btn-primary" id="runDiscoverBtn">开始只读摸底 (/api/discover)</button>
+              </div>
+            </div>
+
+            <div class="form-grid-2 mb-12">
+              <label class="field">
+                <span>附加只读探测命令（可选，逗号或换行分隔；仅允许 display/show/?/help）</span>
+                <input type="text" id="discoverExtraCmds" class="input mono" placeholder="例如：show version, display device" />
+              </label>
+              <div class="row-gap align-end">
+                <button class="btn btn-xs" id="testGuardrailBlockBtn" title="演示输入写命令 system-view 时被后端只读硬护栏 HTTP 400 拦截">测试护栏拦截写命令</button>
+              </div>
+            </div>
+
+            <div id="discoverOutputArea" class="empty-box">尚未执行摸底。可选择 Mock 场景 <code>unknown_cold_switch</code> 或真实串口后点击「开始只读摸底」。</div>
+          </div>
+        </section>
+
+        <!-- 视图 3：只读一键体检 -->
+        <section class="view-pane" id="view-health">
+          <div class="view-header">
+            <div>
+              <h2>老项目排障 · 只读一键体检</h2>
+              <p class="sub">覆盖端口错包/err-disable、PoE 过载、MAC/ARP 表项与 STP 阻塞环路；支持跨格式 MAC/IP 快速定位</p>
+            </div>
+            <div class="toolbar-row">
+              <select id="hcVendorSelect" class="input"></select>
+              <button class="btn btn-primary" id="runHealthcheckBtn">执行只读体检 (/api/healthcheck)</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="form-grid-2">
+              <div>
+                <span class="field-title">体检范围（可多选，全不勾选默认跑全部 4 项）</span>
+                <div class="checks-row mt-6">
+                  <label class="check-chip"><input type="checkbox" name="hcCat" value="ports" checked /> <span>端口与光衰/错包</span></label>
+                  <label class="check-chip"><input type="checkbox" name="hcCat" value="poe" checked /> <span>PoE 供电预算</span></label>
+                  <label class="check-chip"><input type="checkbox" name="hcCat" value="mac_arp" checked /> <span>MAC / ARP 表</span></label>
+                  <label class="check-chip"><input type="checkbox" name="hcCat" value="stp" checked /> <span>STP 生成树状态</span></label>
+                </div>
+              </div>
+              <label class="field">
+                <span>MAC / IP / 端口关键字归一化定位（如 <code>00:E0:FC:12:34:56</code> 自动匹配 <code>00e0-fc12-3456</code>）</span>
+                <div class="row-gap">
+                  <input type="text" id="hcKeywordInput" class="input mono" placeholder="输入终端 MAC、IP 或接口名过滤定位..." />
+                  <button class="btn btn-xs" id="fillSampleMacBtn">填入示例 MAC</button>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- 红黄绿状态仪表卡 -->
+          <div class="meter-grid mt-14" id="hcMeters">
+            <div class="meter-card">
+              <span class="meter-label">综合健康评级</span>
+              <strong class="meter-val" id="hcOverallVal">待体检</strong>
+            </div>
+            <div class="meter-card meter-crit">
+              <span class="meter-label">高危异常 (Critical)</span>
+              <strong class="meter-val" id="hcCritCount">0</strong>
+            </div>
+            <div class="meter-card meter-warn">
+              <span class="meter-label">提醒关注 (Warning)</span>
+              <strong class="meter-val" id="hcWarnCount">0</strong>
+            </div>
+            <div class="meter-card meter-ok">
+              <span class="meter-label">正常分项 (Healthy)</span>
+              <strong class="meter-val" id="hcOkCount">0</strong>
+            </div>
+          </div>
+
+          <div id="hcKeywordHitsBox" class="hidden mt-14"></div>
+          <div id="hcSectionsList" class="mt-14 empty-box">点击右上角「执行只读体检」获取设备 4 大项分级诊断与折叠原始回显。</div>
+        </section>
+
+        <!-- 视图 4：安全下发与高亮 Diff -->
+        <section class="view-pane" id="view-apply">
+          <div class="view-header">
+            <div>
+              <h2>安全下发 · 防失联预审 · 未生效三道保险 · 竣工交付包</h2>
+              <p class="sub">下发前自动执行防失联红线静态预审；下发中监测提示符/告警；下发后自动比对 <code>before.cfg</code> vs <code>after.cfg</code></p>
+            </div>
+            <div class="toolbar-row">
+              <button class="btn" id="exportHandoverBtn">导出项目竣工交付包 (ZIP)</button>
+            </div>
+          </div>
+
+          <div class="split-apply">
+            <!-- 左列：待下发配置与控制 -->
+            <div class="card">
+              <div class="card-head">
+                <strong>待下发 CLI 命令清单</strong>
+                <div class="row-gap">
+                  <button class="btn btn-xs" id="tplHuaweiUncommittedBtn">示例：华为未提交+未生效策略</button>
+                  <button class="btn btn-xs" id="tplCiscoLockoutBtn">示例：思科漏 add 防失联拦截</button>
+                </div>
+              </div>
+
+              <div class="form-grid-3 mb-10">
+                <label class="field">
+                  <span>目标品牌方言</span>
+                  <select id="applyVendorSelect" class="input"></select>
+                </label>
+                <label class="field">
+                  <span>保护管理 VLAN</span>
+                  <input type="number" id="applyMgmtVlanInput" class="input mono" value="99" min="1" max="4094" />
+                </label>
+                <label class="field">
+                  <span>外置策略自动激活</span>
+                  <label class="check-inline">
+                    <input type="checkbox" id="applyAutoActivateCheck" />
+                    <span>自动补发匹配的激活/提交命令</span>
+                  </label>
+                </label>
+              </div>
+
+              <textarea id="applyCommandsEditor" class="code-area" rows="13" spellcheck="false" placeholder="每行一条 CLI 命令，例如：&#10;system-view&#10;vlan 200&#10;quit"></textarea>
+
+              <div class="action-bar mt-12">
+                <button class="btn" id="runPreflightBtn">1. 防失联红线预审</button>
+                <button class="btn" id="runDryRunBtn">2. 只读预演 (Dry Run)</button>
+                <button class="btn btn-primary" id="runLiveApplyBtn">3. 执行下发并核验生效</button>
+              </div>
+
+              <div id="preflightResultBox" class="mt-12"></div>
+            </div>
+
+            <!-- 右列：三道保险核验报告 -->
+            <div class="card">
+              <div class="card-head">
+                <strong>配置「未生效」通用三道保险核验报告 (verify_report)</strong>
+                <button class="btn btn-xs hidden" id="sendToAiDiagnoseBtn">一键送 AI 诊断未生效原因</button>
+              </div>
+              <div id="verifyReportBox" class="empty-box">执行预演或下发后，此处展示提示符状态、外置 <code>activation_policy</code> 补全建议，以及预期 vs <code>after.cfg</code> 未生效告警明细。</div>
+            </div>
+          </div>
+
+          <!-- 改前 vs 改后 绿/红高亮 Diff -->
+          <div class="card mt-14">
+            <div class="card-head">
+              <div>
+                <strong>改前 vs 改后运行配置高亮 Diff</strong>
+                <span class="muted ml-8" id="diffStatsBadge">尚未对比</span>
+              </div>
+              <div class="row-gap">
+                <select id="backupBeforeSelect" class="input input-sm"><option value="">选择历史改前快照...</option></select>
+                <select id="backupAfterSelect" class="input input-sm"><option value="">选择历史改后快照...</option></select>
+                <button class="btn btn-xs" id="refreshBackupsBtn">刷新快照</button>
+                <button class="btn btn-xs btn-primary" id="compareBackupsBtn">对比所选快照</button>
+              </div>
+            </div>
+            <div id="diffViewerBox" class="diff-viewer empty-box">下发完成后自动渲染 <code>before.cfg</code> 与 <code>after.cfg</code> 行级绿/红高亮差异，也可从右上角选择 <code>backups/</code> 快照对比。</div>
+          </div>
+
+          <!-- 竣工交付包结果 -->
+          <div id="handoverResultBox" class="hidden card mt-14"></div>
+        </section>
+
+        <!-- 视图 5：AI 副驾与设置（多配置 BYOK + 诊断 + 翻译 + 脱敏反馈包 + 更新检查） -->
+        <section class="view-pane" id="view-ai">
+          <div class="view-header">
+            <div>
+              <h2>BYOK AI 副驾 · 多模型灵活配置 · 开源社区工具</h2>
+              <p class="sub">自带密钥（BYOK）仅存本地 <code>config.toml</code>（Git 与发行包强制排除）；不配置密钥时所有离线串口/体检/下发/打包功能 100% 可用</p>
+            </div>
+            <div class="toolbar-row">
+              <button class="btn" id="checkUpdateBtn">检查 GitHub 更新</button>
+              <button class="btn" id="exportFeedbackModalBtn">导出脱敏反馈包 (ZIP)</button>
+            </div>
+          </div>
+
+          <div id="updateCheckBanner" class="hidden card mb-14"></div>
+
+          <!-- 多套模型配置与服务商预设 -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <strong>AI 接口与多模型配置中心（OpenAI 兼容协议）</strong>
+                <span class="muted ml-8" id="aiConfigStatusHint">读取配置状态中...</span>
+              </div>
+            </div>
+
+            <div class="presets-bar">
+              <span class="muted">快捷填入服务商预设（API Key 永远留空）：</span>
+              <div class="preset-chips" id="aiPresetChips"></div>
+            </div>
+
+            <div class="split-ai-settings mt-12">
+              <!-- 已保存的多套配置列表 -->
+              <div class="subcard">
+                <div class="subcard-head">
+                  <strong>已保存模型槽位</strong>
+                  <button class="btn btn-xs" id="newCustomProfileBtn">+ 新建自定义</button>
+                </div>
+                <div class="profile-list" id="aiProfilesList"></div>
+              </div>
+
+              <!-- 右侧灵活自定义表单 -->
+              <div class="subcard">
+                <div class="subcard-head">
+                  <strong id="aiFormTitle">编辑模型配置</strong>
+                  <span class="tag" id="aiKeyMaskBadge">未配密钥</span>
+                </div>
+                <div class="form-grid-3">
+                  <label class="field">
+                    <span>配置标识 (ID)</span>
+                    <input type="text" id="aiIdInput" class="input mono" placeholder="如 zhipu 或 my-gateway" />
+                  </label>
+                  <label class="field">
+                    <span>显示名称</span>
+                    <input type="text" id="aiNameInput" class="input" placeholder="如 智谱 GLM / 公司内网网关" />
+                  </label>
+                  <label class="field">
+                    <span>服务商标记 (Provider)</span>
+                    <input type="text" id="aiProviderInput" class="input mono" placeholder="custom / zhipu / deepseek / ollama" />
+                  </label>
+                </div>
+
+                <div class="form-grid-3 mt-10">
+                  <label class="field">
+                    <span>接口地址 (Base URL，支持任意自定义网关)</span>
+                    <input type="text" id="aiBaseUrlInput" class="input mono" placeholder="https://api.example.com/v1" />
+                  </label>
+                  <label class="field">
+                    <span>模型 ID (Model，自由填写任意模型名)</span>
+                    <input type="text" id="aiModelInput" class="input mono" placeholder="如 glm-4.5-flash / deepseek-chat / qwen2.5:7b" />
+                  </label>
+                  <label class="field">
+                    <span>请求超时 (秒，3~300)</span>
+                    <input type="number" id="aiTimeoutInput" class="input mono" value="30" min="3" max="300" />
+                  </label>
+                </div>
+
+                <div class="form-grid-2 mt-10">
+                  <label class="field">
+                    <span>API Key（仅保存在你本机同级 <code>config.toml</code>，留空保存则保留原已存 Key）</span>
+                    <input type="password" id="aiKeyInput" class="input mono" placeholder="在此粘贴你自己的 API Key（本地 Ollama 可留空）" autocomplete="off" />
+                  </label>
+                  <div class="checks-col align-end">
+                    <label class="check-inline">
+                      <input type="checkbox" id="aiAllowEmptyKeyCheck" />
+                      <span>本地免密钥服务（如 Ollama / LM Studio）</span>
+                    </label>
+                    <label class="check-inline">
+                      <input type="checkbox" id="aiClearKeyCheck" />
+                      <span>清空已保存的 API Key</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="action-bar mt-12">
+                  <button class="btn btn-primary" id="saveAiProfileBtn">保存并设为当前激活模型</button>
+                  <button class="btn" id="testAiConnBtn">测试连接 (/api/ai/test)</button>
+                  <button class="btn btn-danger" id="deleteAiProfileBtn">删除此配置</button>
+                </div>
+
+                <div id="aiTestResultBox" class="mt-10"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 下方双工作卡：未生效诊断 + 跨品牌旧配置翻译 -->
+          <div class="split-2 mt-14">
+            <div class="card">
+              <div class="card-head">
+                <strong>未生效回显 / 现场报错一键诊断（自动脱敏 + 只读护栏）</strong>
+                <button class="btn btn-primary btn-xs" id="runAiDiagnoseBtn">提交 AI 诊断</button>
+              </div>
+              <div class="form-grid-2 mb-10">
+                <label class="field">
+                  <span>设备品牌方言</span>
+                  <select id="diagVendorSelect" class="input"></select>
+                </label>
+                <label class="field">
+                  <span>附加 <code>?</code> / <code>help</code> 探测回显（可选）</span>
+                  <input type="text" id="diagHelpInput" class="input mono" placeholder="可选填入设备 ? 帮助输出辅助定位语法" />
+                </label>
+              </div>
+              <textarea id="diagEchoInput" class="code-area" rows="7" spellcheck="false" placeholder="粘贴或从「安全下发」一键带入未生效命令回显（发送前后端会自动抹除密码/IP/SN/MAC）..."></textarea>
+              <div id="diagResultBox" class="mt-10 empty-box">所有 AI 建议命令均强制标记「需人工二次确认」，绝不自动向设备写入。</div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <strong>跨品牌旧配置一键翻译迁移</strong>
+                <button class="btn btn-primary btn-xs" id="runAiTranslateBtn">翻译为目标品牌 CLI</button>
+              </div>
+              <div class="form-grid-2 mb-10">
+                <label class="field">
+                  <span>源设备品牌</span>
+                  <select id="transSourceVendor" class="input"></select>
+                </label>
+                <label class="field">
+                  <span>目标设备品牌</span>
+                  <select id="transTargetVendor" class="input"></select>
+                </label>
+              </div>
+              <textarea id="transSourceInput" class="code-area" rows="7" spellcheck="false" placeholder="粘贴旧交换机配置片段（如 Cisco Trunk/VLAN/SVI 配置，密码将自动脱敏为 <REDACTED_SECRET>）..."></textarea>
+              <div id="transResultBox" class="mt-10 empty-box">翻译后的目标品牌 CLI 草案与迁移注意事项将显示在此处。</div>
+            </div>
+          </div>
+
+          <!-- 脱敏反馈包导出区 -->
+          <div class="card mt-14" id="feedbackSection">
+            <div class="card-head">
+              <div>
+                <strong>冷门机型规则贡献 · 一键导出脱敏反馈包 (ZIP)</strong>
+                <span class="muted ml-8">自动调用 <code>sanitize_output()</code> 抹除密码、密钥、团体字、管理 IP、序列号 SN 与 MAC 地址</span>
+              </div>
+              <button class="btn btn-primary btn-xs" id="runExportFeedbackBtn">生成并下载脱敏反馈包</button>
+            </div>
+            <div class="form-grid-3">
+              <label class="field">
+                <span>冷门机品牌线索</span>
+                <input type="text" id="fbVendorHint" class="input" placeholder="如：迈普 / 迪普 / 某工业导轨交换机" />
+              </label>
+              <label class="field">
+                <span>设备型号线索</span>
+                <input type="text" id="fbModelHint" class="input mono" placeholder="如：MP-S4320-28P" />
+              </label>
+              <label class="field">
+                <span>现象说明</span>
+                <input type="text" id="fbIssueNote" class="input" placeholder="如：某子视图需额外执行 confirm 才生效" />
+              </label>
+            </div>
+            <div id="fbResultBox" class="mt-10"></div>
+          </div>
+        </section>
+
+      </main>
     </div>
-    <div class="topbar-actions">
-      <button class="btn btn-primary" id="openBrowserBtn" title="在系统默认浏览器中打开当前工作台">在浏览器打开</button>
-      <button class="btn" id="refreshBtn">刷新</button>
-      <button class="btn" id="themeBtn">深色主题</button>
-    </div>
-  </header>
-
-  <main class="container">
-    <section class="summary-grid">
-      <div class="stat-card">
-        <div class="stat-label">便携数据目录</div>
-        <div class="stat-value mono" id="dataDirVal">-</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">已加载方案槽位</div>
-        <div class="stat-value" id="plansCountVal">0</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">外置品牌规则包</div>
-        <div class="stat-value" id="vendorsCountVal">0</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">服务版本与状态</div>
-        <div class="stat-value" id="healthStatusVal">-</div>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h2>项目方案槽位（plans/*.json，兼容 v1）</h2>
-        <div class="panel-actions">
-          <input type="text" id="newPlanName" placeholder="新方案名，例如 site_a.json" class="input" />
-          <button class="btn" id="createPlanBtn">新建空白方案</button>
-          <label class="btn file-btn">
-            导入 .json
-            <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
-          </label>
-        </div>
-      </div>
-      <div class="slots-grid" id="slotsGrid"></div>
-
-      <div class="plan-detail" id="planDetail">
-        <div class="detail-head">
-          <div>
-            <strong id="activePlanTitle">未选择方案</strong>
-            <span class="muted" id="activePlanMeta"></span>
-          </div>
-          <div class="panel-actions">
-            <button class="btn btn-primary" id="savePlanBtn" disabled>保存修改</button>
-            <button class="btn btn-danger" id="deletePlanBtn" disabled>删除方案</button>
-          </div>
-        </div>
-        <div class="detail-split">
-          <div class="summary-pane" id="planPreview">
-            <div class="muted">点击上方方案槽位卡片查看设备与 VLAN 摘要。</div>
-          </div>
-          <div class="editor-pane">
-            <textarea id="planEditor" spellcheck="false" placeholder="此处显示当前方案 JSON 原文..."></textarea>
-          </div>
-        </div>
-      </div>
-      <div class="status-bar" id="planStatus"></div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h2>外置品牌方言与通用生效策略（vendors/*.json）</h2>
-        <span class="muted">支持两阶段提示符、告警关键词、子视图触发规则与改后核验策略</span>
-      </div>
-      <div class="vendors-list" id="vendorsList"></div>
-    </section>
-  </main>
+  </div>
 
   <script src="/app.js"></script>
 </body>

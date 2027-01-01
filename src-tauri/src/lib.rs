@@ -1,5 +1,7 @@
+pub mod ai;
 pub mod apply;
 pub mod discover;
+pub mod ops;
 pub mod paths;
 pub mod plans;
 pub mod server;

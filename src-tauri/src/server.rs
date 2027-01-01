@@ -1,5 +1,6 @@
+use std::fs;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,7 +21,7 @@ use crate::transport::serial::{self, SerialTransport};
 use crate::transport::ssh::{SshConnectOptions, SshTransport};
 use crate::transport::SwitchTransport;
 use crate::vendors::VendorPack;
-use crate::{apply, discover, paths, plans, vendors};
+use crate::{ai, apply, discover, ops, paths, plans, vendors};
 
 #[derive(RustEmbed)]
 #[folder = "../frontend/"]
@@ -215,8 +216,77 @@ struct ApplyRequest {
     dry_run: bool,
 }
 
+#[derive(Deserialize)]
+struct HealthcheckApiRequest {
+    #[serde(flatten)]
+    fields: TransportFields,
+    #[serde(default, alias = "vendorId")]
+    vendor_id: Option<String>,
+    #[serde(default)]
+    categories: Vec<String>,
+    #[serde(default)]
+    keyword: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct DiffApiRequest {
+    #[serde(default, alias = "beforeText")]
+    before_text: Option<String>,
+    #[serde(default, alias = "afterText")]
+    after_text: Option<String>,
+    #[serde(default, alias = "beforeFile")]
+    before_file: Option<String>,
+    #[serde(default, alias = "afterFile")]
+    after_file: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct DownloadQuery {
+    kind: String,
+    file: String,
+}
+
 fn json_error(status: StatusCode, message: impl Into<String>) -> Response {
     (status, Json(json!({ "ok": false, "error": message.into() }))).into_response()
+}
+
+fn persist_output_json(data_dir: &Path, name: &str, value: &Value) {
+    let out_dir = paths::output_dir(data_dir);
+    if fs::create_dir_all(&out_dir).is_err() {
+        return;
+    }
+    if let Ok(text) = serde_json::to_string_pretty(value) {
+        let _ = fs::write(out_dir.join(name), text);
+    }
+}
+
+fn validate_download_file(file: &str) -> Result<String, String> {
+    let name = file.trim();
+    if name.is_empty() {
+        return Err("缺少 file 参数".to_string());
+    }
+    if name.len() > 200 {
+        return Err("文件名过长".to_string());
+    }
+    if name.contains('/') || name.contains('\\') || name.contains("..") || name.contains(':') {
+        return Err("文件名包含非法路径字符".to_string());
+    }
+    if name.starts_with('.')
+        || name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '*' | '?' | '"' | '<' | '>' | '|'))
+    {
+        return Err("文件名非法".to_string());
+    }
+    let lower = name.to_ascii_lowercase();
+    if !lower.ends_with(".zip") || lower == ".zip" {
+        return Err("仅允许下载 .zip 压缩包".to_string());
+    }
+    let mut comps = Path::new(name).components();
+    match (comps.next(), comps.next()) {
+        (Some(std::path::Component::Normal(_)), None) => Ok(name.to_string()),
+        _ => Err("文件名非法".to_string()),
+    }
 }
 
 async fn build_transport(
@@ -436,6 +506,7 @@ async fn api_discover(State(state): State<AppState>, Json(req): Json<DiscoverReq
                 if let Some(obj) = v.as_object_mut() {
                     obj.insert("ok".to_string(), json!(true));
                 }
+                persist_output_json(&state.data_dir, "latest_discover.json", &v);
                 (StatusCode::OK, Json(v)).into_response()
             }
             Err(e) => json_error(
@@ -488,13 +559,42 @@ async fn api_apply(State(state): State<AppState>, Json(req): Json<ApplyRequest>)
     }
 
     match result {
-        Ok(report) => match serde_json::to_value(&report) {
-            Ok(v) => (StatusCode::OK, Json(v)).into_response(),
-            Err(e) => json_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("序列化下发报告失败: {e}"),
-            ),
-        },
+        Ok(report) => {
+            let dry_run = report.dry_run;
+            let (before_backup_file, after_backup_file) = if dry_run {
+                (None, None)
+            } else {
+                ops::diff::save_apply_snapshots(
+                    &paths::backups_dir(&state.data_dir),
+                    &report.vendor_id,
+                    report.before_cfg.as_deref(),
+                    report.after_cfg.as_deref(),
+                )
+                .unwrap_or((None, None))
+            };
+            match serde_json::to_value(&report) {
+                Ok(mut v) => {
+                    if let Some(obj) = v.as_object_mut() {
+                        obj.insert(
+                            "before_backup_file".to_string(),
+                            json!(before_backup_file),
+                        );
+                        obj.insert(
+                            "after_backup_file".to_string(),
+                            json!(after_backup_file),
+                        );
+                    }
+                    if !dry_run {
+                        persist_output_json(&state.data_dir, "latest_apply.json", &v);
+                    }
+                    (StatusCode::OK, Json(v)).into_response()
+                }
+                Err(e) => json_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("序列化下发报告失败: {e}"),
+                ),
+            }
+        }
         Err(msg) => {
             if msg.contains("必须提供") || msg.contains("列表为空") {
                 json_error(StatusCode::BAD_REQUEST, msg)
@@ -503,6 +603,243 @@ async fn api_apply(State(state): State<AppState>, Json(req): Json<ApplyRequest>)
             }
         }
     }
+}
+
+async fn api_healthcheck(
+    State(state): State<AppState>,
+    Json(req): Json<HealthcheckApiRequest>,
+) -> Response {
+    let vendor_id = req
+        .vendor_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("huawei_vrp")
+        .to_string();
+    let vendor_res = vendors::load_vendors(&paths::vendors_dir(&state.data_dir));
+    let Some(vendor) = vendor_res.vendors.iter().find(|v| v.id == vendor_id).cloned() else {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            format!("未找到品牌方言: {vendor_id}"),
+        );
+    };
+
+    let mut transport = match build_transport(&req.fields, Some(&vendor), true, false).await {
+        Ok(Some(t)) => t,
+        Ok(None) => return json_error(StatusCode::BAD_REQUEST, "缺少有效传输层参数"),
+        Err((status, msg)) => return json_error(status, msg),
+    };
+
+    let hc_req = ops::healthcheck::HealthcheckRequest {
+        vendor_id: vendor.id.clone(),
+        categories: req.categories,
+        keyword: req.keyword,
+    };
+    let result = ops::healthcheck::run_healthcheck(transport.as_mut(), &vendor_res.vendors, &hc_req).await;
+    let _ = transport.close().await;
+
+    match result {
+        Ok(report) => match serde_json::to_value(&report) {
+            Ok(v) => {
+                ops::healthcheck::persist_latest_healthcheck(&state.data_dir, &report);
+                (StatusCode::OK, Json(v)).into_response()
+            }
+            Err(e) => json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("序列化体检报告失败: {e}"),
+            ),
+        },
+        Err(msg) => {
+            if msg.contains("只读护栏") || msg.contains("体检分类") || msg.contains("品牌方言") {
+                json_error(StatusCode::BAD_REQUEST, msg)
+            } else {
+                json_error(StatusCode::BAD_GATEWAY, msg)
+            }
+        }
+    }
+}
+
+async fn api_backups(State(state): State<AppState>) -> Response {
+    let backups = ops::diff::list_backups(&paths::backups_dir(&state.data_dir));
+    let count = backups.len();
+    (
+        StatusCode::OK,
+        Json(json!({
+            "ok": true,
+            "backups": backups,
+            "files": backups,
+            "count": count,
+        })),
+    )
+        .into_response()
+}
+
+fn resolve_diff_side(
+    backups_dir: &Path,
+    inline_text: Option<String>,
+    file_name: Option<String>,
+    label: &str,
+) -> Result<String, String> {
+    if let Some(text) = inline_text {
+        return Ok(text);
+    }
+    if let Some(name) = file_name {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err(format!("{label} 文件名为空"));
+        }
+        return ops::diff::read_backup_file(backups_dir, trimmed);
+    }
+    Err(format!("缺少 {label}（需提供正文或备份文件名）"))
+}
+
+async fn api_diff(State(state): State<AppState>, Json(req): Json<DiffApiRequest>) -> Response {
+    let backups_dir = paths::backups_dir(&state.data_dir);
+    let before = match resolve_diff_side(
+        &backups_dir,
+        req.before_text,
+        req.before_file,
+        "before_text/before_file",
+    ) {
+        Ok(t) => t,
+        Err(e) => return json_error(StatusCode::BAD_REQUEST, e),
+    };
+    let after = match resolve_diff_side(
+        &backups_dir,
+        req.after_text,
+        req.after_file,
+        "after_text/after_file",
+    ) {
+        Ok(t) => t,
+        Err(e) => return json_error(StatusCode::BAD_REQUEST, e),
+    };
+    let report = ops::diff::compute_diff(&before, &after);
+    match serde_json::to_value(&report) {
+        Ok(mut v) => {
+            if let Some(obj) = v.as_object_mut() {
+                obj.insert("ok".to_string(), json!(true));
+            }
+            (StatusCode::OK, Json(v)).into_response()
+        }
+        Err(e) => json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("序列化 Diff 结果失败: {e}"),
+        ),
+    }
+}
+
+async fn api_preflight(Json(req): Json<ops::preflight::PreflightRequest>) -> Response {
+    let report = ops::preflight::run_preflight(&req);
+    match serde_json::to_value(&report) {
+        Ok(v) => (StatusCode::OK, Json(v)).into_response(),
+        Err(e) => json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("序列化预检结果失败: {e}"),
+        ),
+    }
+}
+
+async fn api_export_handover(
+    State(state): State<AppState>,
+    Json(req): Json<ops::handover::HandoverRequest>,
+) -> Response {
+    match ops::handover::export_handover_zip(&state.data_dir, &req) {
+        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
+        Err(e) => json_error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn api_export_feedback(
+    State(state): State<AppState>,
+    Json(req): Json<ops::feedback::FeedbackRequest>,
+) -> Response {
+    match ops::feedback::export_feedback_zip(&state.data_dir, &req) {
+        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
+        Err(e) => json_error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn api_download(
+    State(state): State<AppState>,
+    Query(q): Query<DownloadQuery>,
+) -> Response {
+    let kind = q.kind.trim().to_ascii_lowercase();
+    let sub = match kind.as_str() {
+        "handover" => "handover",
+        "feedback" => "feedback",
+        _ => return json_error(StatusCode::BAD_REQUEST, "kind 仅支持 handover 或 feedback"),
+    };
+    let safe_name = match validate_download_file(&q.file) {
+        Ok(name) => name,
+        Err(e) => return json_error(StatusCode::BAD_REQUEST, e),
+    };
+    let path = paths::output_dir(&state.data_dir).join(sub).join(&safe_name);
+    let bytes = match fs::read(&path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return json_error(StatusCode::NOT_FOUND, "下载文件不存在");
+        }
+        Err(e) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("读取下载文件失败: {e}"),
+            );
+        }
+    };
+    let encoded = ops::url_encode_component(&safe_name);
+    let disposition = format!(
+        "attachment; filename=\"download.zip\"; filename*=UTF-8''{encoded}"
+    );
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/zip")
+        .header(header::CONTENT_DISPOSITION, disposition)
+        .header(header::CONTENT_LENGTH, bytes.len().to_string())
+        .body(Body::from(bytes))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+async fn api_settings_ai_get(State(state): State<AppState>) -> Response {
+    (StatusCode::OK, Json(ai::get_settings(&state.data_dir))).into_response()
+}
+
+async fn api_settings_ai_save(
+    State(state): State<AppState>,
+    Json(req): Json<ai::SettingsAiRequest>,
+) -> Response {
+    match ai::apply_settings(&state.data_dir, &req) {
+        Ok(resp) => (StatusCode::OK, Json(resp)).into_response(),
+        Err(e) => json_error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn api_ai_test(
+    State(state): State<AppState>,
+    Json(req): Json<ai::AiTestRequest>,
+) -> Response {
+    let v = ai::test_connection(&state.data_dir, &req).await;
+    (StatusCode::OK, Json(v)).into_response()
+}
+
+async fn api_ai_diagnose(
+    State(state): State<AppState>,
+    Json(req): Json<ai::AiDiagnoseRequest>,
+) -> Response {
+    let v = ai::diagnose(&state.data_dir, &req).await;
+    (StatusCode::OK, Json(v)).into_response()
+}
+
+async fn api_ai_translate(
+    State(state): State<AppState>,
+    Json(req): Json<ai::AiTranslateRequest>,
+) -> Response {
+    let v = ai::translate(&state.data_dir, &req).await;
+    (StatusCode::OK, Json(v)).into_response()
+}
+
+async fn api_update_check() -> Response {
+    let v = ai::check_update().await;
+    (StatusCode::OK, Json(v)).into_response()
 }
 
 async fn static_handler(uri: Uri) -> Response {
@@ -548,6 +885,22 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/probe", post(api_probe))
         .route("/api/discover", post(api_discover))
         .route("/api/apply", post(api_apply))
+        .route("/api/healthcheck", post(api_healthcheck))
+        .route("/api/backups", get(api_backups))
+        .route("/api/diff", post(api_diff))
+        .route("/api/preflight", post(api_preflight))
+        .route("/api/export-handover", post(api_export_handover))
+        .route("/api/export-feedback", post(api_export_feedback))
+        .route("/api/feedback/export", post(api_export_feedback))
+        .route("/api/download", get(api_download))
+        .route(
+            "/api/settings/ai",
+            get(api_settings_ai_get).post(api_settings_ai_save),
+        )
+        .route("/api/ai/test", post(api_ai_test))
+        .route("/api/ai/diagnose", post(api_ai_diagnose))
+        .route("/api/ai/translate", post(api_ai_translate))
+        .route("/api/update/check", get(api_update_check))
         .fallback(static_handler)
         .with_state(state)
 }
@@ -583,13 +936,49 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
+    fn copy_dir_recursive(src: &Path, dst: &Path) {
+        if !src.is_dir() {
+            return;
+        }
+        let _ = fs::create_dir_all(dst);
+        let Ok(entries) = fs::read_dir(src) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            let target = dst.join(entry.file_name());
+            if p.is_dir() {
+                copy_dir_recursive(&p, &target);
+            } else {
+                let _ = fs::copy(&p, &target);
+            }
+        }
+    }
+
     fn test_state() -> AppState {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+
+        let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("workspace root")
             .to_path_buf();
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let seq = SEQ.fetch_add(1, Ordering::SeqCst);
+        let data_dir = std::env::temp_dir().join(format!(
+            "switchkit_server_test_{}_{}_{}",
+            std::process::id(),
+            nanos,
+            seq
+        ));
+        fs::create_dir_all(&data_dir).expect("create temp data dir");
+        copy_dir_recursive(&repo_root.join("vendors"), &data_dir.join("vendors"));
+        copy_dir_recursive(&repo_root.join("plans"), &data_dir.join("plans"));
         AppState {
-            data_dir: root,
+            data_dir,
             mode: "web".into(),
             version: "0.1.0".into(),
             url: Arc::new("http://127.0.0.1:0".into()),
@@ -822,5 +1211,689 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(bad_vendor_v["ok"], false);
+    }
+
+    async fn call_raw(app: Router, req: Request<Body>) -> (StatusCode, header::HeaderMap, Vec<u8>) {
+        let resp = app.oneshot(req).await.expect("oneshot ok");
+        let status = resp.status();
+        let headers = resp.headers().clone();
+        let bytes = resp
+            .into_body()
+            .collect()
+            .await
+            .expect("body")
+            .to_bytes()
+            .to_vec();
+        (status, headers, bytes)
+    }
+
+    fn read_zip_text(archive: &mut zip::ZipArchive<std::io::Cursor<Vec<u8>>>, name: &str) -> String {
+        use std::io::Read;
+        let mut f = archive.by_name(name).expect("zip entry exists");
+        let mut s = String::new();
+        f.read_to_string(&mut s).expect("utf8 entry");
+        s
+    }
+
+    #[tokio::test]
+    async fn api_healthcheck_mock_report_and_cache() {
+        let state = test_state();
+        let app = build_router(state.clone());
+
+        let (status, v) = post_json(
+            app.clone(),
+            "/api/healthcheck",
+            json!({
+                "vendor_id": "huawei_vrp",
+                "mock": true,
+                "mock_scenario": "huawei_two_phase",
+                "keyword": "00:E0:FC:12:34:56"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(v["ok"], true);
+        assert_eq!(v["vendor_id"], "huawei_vrp");
+        assert_eq!(v["overall_status"], "critical");
+        assert_eq!(v["sections"].as_array().unwrap().len(), 4);
+        assert!(v["summary_counts"]["critical"].as_u64().unwrap() >= 1);
+        assert!(v["summary_counts"]["warn"].as_u64().unwrap() >= 1);
+        assert!(!v["keyword_hits"].as_array().unwrap().is_empty());
+        assert!(v["keyword_hits"][0]["line"]
+            .as_str()
+            .unwrap_or("")
+            .contains("00e0-fc12-3456"));
+
+        let cached = state
+            .data_dir
+            .join("output")
+            .join("latest_healthcheck.json");
+        assert!(cached.exists(), "latest_healthcheck.json should be cached");
+        let cached_v: Value =
+            serde_json::from_str(&fs::read_to_string(&cached).expect("read cache")).expect("json");
+        assert_eq!(cached_v["overall_status"], "critical");
+
+        let (status, defaults_v) = post_json(app.clone(), "/api/healthcheck", json!({})).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(defaults_v["vendor_id"], "huawei_vrp");
+        assert_eq!(defaults_v["sections"].as_array().unwrap().len(), 4);
+
+        let (status, bad_vendor) = post_json(
+            app.clone(),
+            "/api/healthcheck",
+            json!({ "vendor_id": "not_exist_vendor" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(bad_vendor["ok"], false);
+
+        let (status, bad_cat) = post_json(
+            app.clone(),
+            "/api/healthcheck",
+            json!({ "categories": ["not_a_category"], "mock": true }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(bad_cat["ok"], false);
+    }
+
+    #[tokio::test]
+    async fn api_apply_snapshots_backups_diff_and_download_security() {
+        let state = test_state();
+        let app = build_router(state.clone());
+
+        let (status, initial_backups) = call_json(
+            app.clone(),
+            Request::builder()
+                .uri("/api/backups")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(initial_backups["ok"], true);
+        assert!(initial_backups["backups"].as_array().unwrap().is_empty());
+
+        let (status, dry_v) = post_json(
+            app.clone(),
+            "/api/apply",
+            json!({
+                "vendor_id": "huawei_vrp",
+                "commands": ["system-view", "vlan 200", "traffic-policy TP-OFFICE inbound"],
+                "dry_run": true,
+                "mock": true,
+                "mock_scenario": "huawei_two_phase"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(dry_v["dry_run"], true);
+        assert!(dry_v["before_backup_file"].is_null());
+        assert!(dry_v["after_backup_file"].is_null());
+        assert!(!state.data_dir.join("output").join("latest_apply.json").exists());
+
+        let (status, apply_v) = post_json(
+            app.clone(),
+            "/api/apply",
+            json!({
+                "vendor_id": "huawei_vrp",
+                "commands": ["system-view", "vlan 200", "traffic-policy TP-OFFICE inbound"],
+                "dry_run": false,
+                "mock": true,
+                "mock_scenario": "huawei_two_phase"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(apply_v["ok"], true);
+        let before_name = apply_v["before_backup_file"]
+            .as_str()
+            .expect("before_backup_file string")
+            .to_string();
+        let after_name = apply_v["after_backup_file"]
+            .as_str()
+            .expect("after_backup_file string")
+            .to_string();
+        assert!(before_name.starts_with("huawei_vrp_"));
+        assert!(before_name.ends_with("_before.cfg"));
+        assert!(after_name.ends_with("_after.cfg"));
+        let backups_dir = paths::backups_dir(&state.data_dir);
+        assert!(backups_dir.join(&before_name).is_file());
+        assert!(backups_dir.join(&after_name).is_file());
+        assert!(state.data_dir.join("output").join("latest_apply.json").is_file());
+
+        let (status, backups_v) = call_json(
+            app.clone(),
+            Request::builder()
+                .uri("/api/backups")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(backups_v["ok"], true);
+        let list = backups_v["backups"].as_array().unwrap();
+        assert!(list.len() >= 2);
+        assert!(list.iter().any(|b| b["name"] == before_name.as_str()));
+        assert!(list.iter().any(|b| b["name"] == after_name.as_str()));
+        assert!(list[0]["size_bytes"].as_u64().unwrap() > 0);
+        assert!(list[0]["modified_unix"].as_u64().unwrap() > 0);
+
+        let (status, diff_files_v) = post_json(
+            app.clone(),
+            "/api/diff",
+            json!({ "before_file": before_name, "after_file": after_name }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(diff_files_v["ok"], true);
+        assert!(diff_files_v["stats"]["unchanged"].as_u64().unwrap() > 0);
+        assert!(diff_files_v["stats"]["added"].as_u64().unwrap() >= 1);
+        assert!(!diff_files_v["lines"].as_array().unwrap().is_empty());
+        assert!(diff_files_v["unified"]
+            .as_str()
+            .unwrap_or("")
+            .contains("--- before"));
+
+        let (status, diff_text_v) = post_json(
+            app.clone(),
+            "/api/diff",
+            json!({
+                "before_text": "sysname SW1\nvlan 10\n",
+                "after_text": "sysname SW1\nvlan 10\nvlan 20\n"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(diff_text_v["ok"], true);
+        assert_eq!(diff_text_v["stats"]["added"], 1);
+        assert_eq!(diff_text_v["stats"]["removed"], 0);
+        assert_eq!(diff_text_v["stats"]["unchanged"], 2);
+        assert!(diff_text_v["unified"]
+            .as_str()
+            .unwrap_or("")
+            .contains("+vlan 20"));
+
+        for bad_body in [
+            json!({ "before_file": "../escape.cfg", "after_file": after_name }),
+            json!({ "before_file": before_name }),
+            json!({ "before_text": "a" }),
+        ] {
+            let (status, bad_v) = post_json(app.clone(), "/api/diff", bad_body).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(bad_v["ok"], false);
+        }
+
+        for bad_uri in [
+            "/api/download?kind=handover&file=..%2Fescape.zip",
+            "/api/download?kind=handover&file=..%5Cescape.zip",
+            "/api/download?kind=feedback&file=report.txt",
+            "/api/download?kind=other&file=report.zip",
+            "/api/download?kind=handover&file=.hidden.zip",
+        ] {
+            let (status, bad_dl) = call_json(
+                app.clone(),
+                Request::builder().uri(bad_uri).body(Body::empty()).unwrap(),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "uri={bad_uri}");
+            assert_eq!(bad_dl["ok"], false, "uri={bad_uri}");
+        }
+
+        let (status, missing_dl) = call_json(
+            app.clone(),
+            Request::builder()
+                .uri("/api/download?kind=handover&file=missing.zip")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(missing_dl["ok"], false);
+    }
+
+    #[tokio::test]
+    async fn api_preflight_endpoint_flags_risks_and_passes_safe_commands() {
+        let app = build_router(test_state());
+
+        let (status, risky) = post_json(
+            app.clone(),
+            "/api/preflight",
+            json!({
+                "vendor_id": "cisco_ios",
+                "management_vlan": 99,
+                "management_ip": "192.168.99.10",
+                "commands": [
+                    "enable",
+                    "configure terminal",
+                    "interface GigabitEthernet1/0/48",
+                    "switchport trunk allowed vlan 10,20,30"
+                ]
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(risky["ok"], true);
+        assert_eq!(risky["passed"], false);
+        assert_eq!(risky["risk_level"], "critical");
+        assert_eq!(risky["critical_count"], 1);
+        assert_eq!(risky["findings"][0]["rule_id"], "trunk_overwrite_allowed_vlan");
+        assert_eq!(risky["findings"][0]["line_index"], 3);
+
+        let (status, mgmt) = post_json(
+            app.clone(),
+            "/api/preflight",
+            json!({
+                "vendor_id": "huawei_vrp",
+                "managementVlan": 99,
+                "managementIp": "192.168.99.10",
+                "commands": ["interface Vlanif99", "shutdown"]
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(mgmt["passed"], false);
+        assert_eq!(mgmt["risk_level"], "critical");
+        assert_eq!(mgmt["findings"][0]["rule_id"], "mgmt_interface_shutdown");
+
+        let (status, safe) = post_json(
+            app.clone(),
+            "/api/preflight",
+            json!({
+                "vendor_id": "cisco_ios",
+                "management_vlan": 99,
+                "commands": [
+                    "interface GigabitEthernet1/0/2",
+                    "switchport mode trunk",
+                    "switchport trunk allowed vlan add 30",
+                    "display interface brief"
+                ]
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(safe["ok"], true);
+        assert_eq!(safe["passed"], true);
+        assert_eq!(safe["risk_level"], "safe");
+        assert_eq!(safe["critical_count"], 0);
+        assert!(safe["findings"].as_array().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn api_handover_and_feedback_export_download_end_to_end() {
+        let state = test_state();
+        let app = build_router(state.clone());
+
+        let (status, _) = post_json(
+            app.clone(),
+            "/api/discover",
+            json!({
+                "mock": true,
+                "mock_scenario": "huawei_two_phase",
+                "sanitize": true
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, _) = post_json(
+            app.clone(),
+            "/api/healthcheck",
+            json!({
+                "vendor_id": "huawei_vrp",
+                "mock": true,
+                "mock_scenario": "huawei_two_phase"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, _) = post_json(
+            app.clone(),
+            "/api/apply",
+            json!({
+                "vendor_id": "huawei_vrp",
+                "commands": ["system-view", "vlan 200", "traffic-policy TP-OFFICE inbound"],
+                "dry_run": false,
+                "mock": true,
+                "mock_scenario": "huawei_two_phase"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, handover_v) = post_json(
+            app.clone(),
+            "/api/export-handover",
+            json!({
+                "plan_file": "plans/plan.example.json",
+                "operator": "验收工程师",
+                "notes": "端到端验收完成"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(handover_v["ok"], true);
+        let handover_file = handover_v["file_name"].as_str().expect("file_name").to_string();
+        assert!(handover_file.starts_with("SwitchKit_Handover_"));
+        assert!(handover_file.ends_with(".zip"));
+        assert_eq!(
+            handover_v["rel_path"],
+            format!("output/handover/{handover_file}")
+        );
+        let handover_dl = handover_v["download_url"].as_str().expect("download_url");
+        assert!(handover_dl.starts_with("/api/download?kind=handover&file="));
+        assert!(handover_v["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e == "00_项目竣工验收单.html"));
+
+        let (status, headers, bytes) = call_raw(
+            app.clone(),
+            Request::builder().uri(handover_dl).body(Body::empty()).unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .contains("application/zip"));
+        assert!(headers
+            .get(header::CONTENT_DISPOSITION)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .contains("attachment"));
+        assert!(bytes.starts_with(b"PK"));
+        let mut archive =
+            zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("valid handover zip");
+        let names: Vec<String> = archive.file_names().map(str::to_string).collect();
+        for expected in [
+            "00_项目竣工验收单.html",
+            "01_项目规划.json",
+            "02_配置与Diff/before.cfg",
+            "02_配置与Diff/after.cfg",
+            "02_配置与Diff/diff.txt",
+            "03_只读体检与摸底报告/healthcheck.json",
+            "03_只读体检与摸底报告/discover.json",
+            "03_只读体检与摸底报告/verify_report.json",
+        ] {
+            assert!(names.iter().any(|n| n == expected), "missing {expected}");
+        }
+        let html = read_zip_text(&mut archive, "00_项目竣工验收单.html");
+        assert!(html.contains("验收工程师"));
+        assert!(html.contains("示例项目-弱电监控与办公网"));
+        assert!(!html.contains("http://"));
+        assert!(!html.contains("https://"));
+        let health_json: Value = serde_json::from_str(&read_zip_text(
+            &mut archive,
+            "03_只读体检与摸底报告/healthcheck.json",
+        ))
+        .expect("healthcheck json");
+        assert_eq!(health_json["overall_status"], "critical");
+        let discover_json: Value = serde_json::from_str(&read_zip_text(
+            &mut archive,
+            "03_只读体检与摸底报告/discover.json",
+        ))
+        .expect("discover json");
+        assert_eq!(discover_json["detected_vendor_id"], "huawei_vrp");
+        let verify_json: Value = serde_json::from_str(&read_zip_text(
+            &mut archive,
+            "03_只读体检与摸底报告/verify_report.json",
+        ))
+        .expect("verify json");
+        assert_eq!(verify_json["all_effective"], false);
+
+        let dummy_token = format!("sk-{}", "TEST_DUMMY_PLACEHOLDER");
+        let bearer_header = format!("Bearer {}", "TEST_DUMMY_PLACEHOLDER");
+        let sensitive_log = format!(
+            "SN: IND202701018899 mgmt 192.168.88.254 mac 00e0-fc12-3456 password SuperSecret123 auth {bearer_header} token {dummy_token}\nraw {dummy_token}\nSN: IND202701018899\nmgmt 192.168.88.254\nmac 00e0-fc12-3456"
+        );
+        let (status, feedback_v) = post_json(
+            app.clone(),
+            "/api/export-feedback",
+            json!({
+                "vendor_hint": "huawei_vrp",
+                "model_hint": "S5735",
+                "issue_note": "现场反馈问题",
+                "discover_log": sensitive_log,
+                "healthcheck_log": sensitive_log,
+                "unapplied_log": sensitive_log
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(feedback_v["ok"], true);
+        let feedback_file = feedback_v["file_name"]
+            .as_str()
+            .expect("feedback file_name")
+            .to_string();
+        assert!(feedback_file.starts_with("SwitchKit_Feedback_"));
+        assert!(feedback_file.ends_with(".zip"));
+        let feedback_dl = feedback_v["download_url"].as_str().expect("feedback download_url");
+        assert!(feedback_dl.starts_with("/api/download?kind=feedback&file="));
+
+        let (status, headers, bytes) = call_raw(
+            app.clone(),
+            Request::builder().uri(feedback_dl).body(Body::empty()).unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .contains("application/zip"));
+        let mut archive =
+            zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("valid feedback zip");
+        let names: Vec<String> = archive.file_names().map(str::to_string).collect();
+        for expected in [
+            "00_meta.json",
+            "01_discover_sanitized.txt",
+            "02_healthcheck_sanitized.txt",
+            "03_unapplied_sanitized.txt",
+        ] {
+            assert!(names.iter().any(|n| n == expected), "missing {expected}");
+        }
+        let mut all_text = String::new();
+        for name in &names {
+            all_text.push_str(&read_zip_text(&mut archive, name));
+        }
+        for secret in [
+            dummy_token.as_str(),
+            "TEST_DUMMY_PLACEHOLDER",
+            "SuperSecret123",
+            "192.168.88.254",
+            "IND202701018899",
+            "00e0-fc12-3456",
+        ] {
+            assert!(!all_text.contains(secret), "leaked secret {secret}");
+        }
+        assert!(all_text.contains("<REDACTED_SECRET>"));
+        assert!(all_text.contains("<REDACTED_TOKEN>"));
+        assert!(all_text.contains("<REDACTED_SN>"));
+        assert!(all_text.contains("<REDACTED_IP>"));
+        assert!(all_text.contains("<REDACTED_MAC>"));
+
+        let (status, alias_v) = post_json(
+            app.clone(),
+            "/api/feedback/export",
+            json!({ "issue_note": "alias 导出测试" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(alias_v["ok"], true);
+        assert!(alias_v["download_url"]
+            .as_str()
+            .unwrap_or("")
+            .starts_with("/api/download?kind=feedback&file="));
+    }
+
+    #[tokio::test]
+    async fn api_ai_settings_offline_calls_and_update_check() {
+        let state = test_state();
+        let app = build_router(state.clone());
+        let config_path = state.data_dir.join("config.toml");
+
+        let (status, settings_v) = call_json(
+            app.clone(),
+            Request::builder()
+                .uri("/api/settings/ai")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(settings_v["ok"], true);
+        assert_eq!(settings_v["config_exists"], false);
+        assert!(settings_v["profiles"].as_array().unwrap().is_empty());
+        assert_eq!(settings_v["presets"].as_array().unwrap().len(), 7);
+        assert!(!config_path.exists(), "GET must not create config.toml");
+
+        let (status, test_offline) = post_json(app.clone(), "/api/ai/test", json!({})).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(test_offline["ok"], false);
+        assert_eq!(test_offline["offline_hint"], true);
+        assert_eq!(test_offline["message"], ai::OFFLINE_MESSAGE);
+        assert!(!config_path.exists());
+
+        let (status, diag_offline) = post_json(
+            app.clone(),
+            "/api/ai/diagnose",
+            json!({
+                "vendor_id": "huawei_vrp",
+                "raw_echo": "sysname SW1 password SuperSecret123",
+                "help_output": "Commands:"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(diag_offline["offline_hint"], true);
+        assert_eq!(diag_offline["ok"], false);
+
+        let (status, trans_offline) = post_json(
+            app.clone(),
+            "/api/ai/translate",
+            json!({
+                "source_vendor": "huawei_vrp",
+                "target_vendor": "cisco_ios",
+                "source_config": "sysname SW1\nvlan 10\n"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(trans_offline["offline_hint"], true);
+        assert_eq!(trans_offline["ok"], false);
+        assert!(!config_path.exists());
+
+        let dummy_key = "TEST_DUMMY_PLACEHOLDER";
+        let (status, saved_v) = post_json(
+            app.clone(),
+            "/api/settings/ai",
+            json!({
+                "action": "upsert",
+                "profile": {
+                    "id": "work-a",
+                    "name": "测试配置A",
+                    "provider": "custom",
+                    "base_url": "https://ai.example.invalid/v1",
+                    "model": "demo-model",
+                    "api_key": dummy_key,
+                    "timeout_sec": 30,
+                    "allow_empty_key": false
+                }
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(saved_v["ok"], true);
+        assert_eq!(saved_v["config_exists"], true);
+        assert_eq!(saved_v["active_profile"], "work-a");
+        assert_eq!(saved_v["profiles"].as_array().unwrap().len(), 1);
+        assert_eq!(saved_v["profiles"][0]["has_key"], true);
+        assert_eq!(saved_v["profiles"][0]["key_masked"], "****LDER");
+        assert!(!saved_v.to_string().contains(dummy_key));
+        assert!(config_path.is_file(), "config.toml stored in temp data dir");
+
+        let (status, reloaded_v) = call_json(
+            app.clone(),
+            Request::builder()
+                .uri("/api/settings/ai")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(reloaded_v["config_exists"], true);
+        assert_eq!(reloaded_v["profiles"][0]["has_key"], true);
+        assert_eq!(reloaded_v["profiles"][0]["key_masked"], "****LDER");
+        assert!(!reloaded_v.to_string().contains(dummy_key));
+
+        let (status, second_v) = post_json(
+            app.clone(),
+            "/api/settings/ai",
+            json!({
+                "action": "upsert",
+                "profile": {
+                    "id": "work-b",
+                    "name": "本地配置B",
+                    "provider": "custom",
+                    "base_url": "http://127.0.0.1:9/v1",
+                    "model": "local-model",
+                    "api_key": "SECOND_TEST_PLACEHOLDER",
+                    "allow_empty_key": true
+                }
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(second_v["ok"], true);
+        assert_eq!(second_v["profiles"].as_array().unwrap().len(), 2);
+        assert!(!second_v.to_string().contains("SECOND_TEST_PLACEHOLDER"));
+
+        let (status, active_v) = post_json(
+            app.clone(),
+            "/api/settings/ai",
+            json!({ "action": "set_active", "active_profile": "work-b" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(active_v["active_profile"], "work-b");
+
+        let (status, deleted_v) = post_json(
+            app.clone(),
+            "/api/settings/ai",
+            json!({ "action": "delete", "profile": { "id": "work-a" } }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(deleted_v["profiles"].as_array().unwrap().len(), 1);
+        assert_eq!(deleted_v["active_profile"], "work-b");
+
+        let (status, bad_action) = post_json(
+            app.clone(),
+            "/api/settings/ai",
+            json!({ "action": "unknown_action" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(bad_action["ok"], false);
+
+        let (status, update_v) = call_json(
+            app.clone(),
+            Request::builder()
+                .uri("/api/update/check")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(update_v["ok"], true);
+        assert_eq!(update_v["current_version"], state.version.as_str());
+        assert_eq!(update_v["repo_url"], ai::REPO_URL);
+        assert!(update_v["has_update"].is_boolean());
+        assert!(update_v["offline"].is_boolean());
+        assert!(!update_v["message"].as_str().unwrap_or("").is_empty());
     }
 }

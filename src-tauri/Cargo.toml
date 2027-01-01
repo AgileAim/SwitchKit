@@ -23,14 +23,18 @@ axum = "0.8"
 mime_guess = "2"
 open = "5"
 regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "charset", "http2"] }
 rust-embed = "8"
 serialport = { version = "4", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+similar = "2.7"
 tauri = { version = "2", features = [] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+toml = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+zip = { version = "2.6", default-features = false, features = ["deflate"] }
 russh = { version = "0.67", default-features = false, features = [
   "ring",
   "flate2",

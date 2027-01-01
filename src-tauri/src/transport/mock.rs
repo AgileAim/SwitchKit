@@ -261,14 +261,96 @@ impl MockTransport {
                 .to_string(),
         ];
         for idx in 1..=48 {
-            let phy = if idx <= 24 { "up  " } else { "down" };
-            let proto = if idx <= 24 { "up  " } else { "down" };
+            let (phy, proto, in_err) = match idx {
+                12 => ("down", "down", 128),
+                1..=24 => ("up  ", "up  ", 0),
+                _ => ("down", "down", 0),
+            };
             lines.push(format!(
-                "GigabitEthernet0/0/{:<3}          {}  {}       0.01%  0.01%          0          0",
-                idx, phy, proto
+                "GigabitEthernet0/0/{:<3}          {}  {}       0.01%  0.01%        {:3}          0",
+                idx, phy, proto, in_err
             ));
         }
         lines.join("\r\n")
+    }
+
+    fn hw_interface_description_text() -> String {
+        [
+            "Interface                   PHY   Protocol Description",
+            "GigabitEthernet0/0/1        up    up       to-office-uplink",
+            "GigabitEthernet0/0/2        up    up       to-ap-2",
+            "GigabitEthernet0/0/12       down  down     ERROR-DOWN(CRC: 128) to-ap-12",
+            "GigabitEthernet0/0/22       up    up       to-acc-h3c-1 trunk",
+            "GigabitEthernet0/0/23       up    up       to-acc-cisco-1 trunk",
+            "GigabitEthernet0/0/24       down  down     spare",
+            "GigabitEthernet0/0/25       down  down     unused",
+        ]
+        .join("\r\n")
+    }
+
+    fn hw_poe_power_text() -> String {
+        [
+            "Port                    PowerOn  PowerStatus   Power(W)  Current(mA)",
+            "GigabitEthernet0/0/1    enable   delivering      6.5       130",
+            "GigabitEthernet0/0/2    enable   PoE overload   30.0         0",
+            "GigabitEthernet0/0/3    disable  power-deny      0.0         0",
+            "GigabitEthernet0/0/4    enable   delivering     12.0       240",
+        ]
+        .join("\r\n")
+    }
+
+    fn hw_poe_device_text() -> String {
+        [
+            "Slot  Sub  Type              Online  Power(W)  Current(mA)  Peak(W)",
+            "0     -    S5735-L48T4X-A1   Present 390       120          180",
+            "PoE Power: 120W used / 390W total",
+        ]
+        .join("\r\n")
+    }
+
+    fn hw_mac_address_text() -> String {
+        [
+            "MAC Address    VLAN/VSI/BD   Learned-From        Type",
+            "------------------------------------------------------------------------------",
+            "00e0-fc12-3456 10/-/-        GE0/0/1             dynamic",
+            "00e0-fc12-3478 20/-/-        GE0/0/2             dynamic",
+            "5489-98ab-cdef 99/-/-        GE0/0/22            dynamic",
+        ]
+        .join("\r\n")
+    }
+
+    fn hw_arp_text() -> String {
+        [
+            "IP ADDRESS      MAC ADDRESS     EXPIRE(M) TYPE INTERFACE      VPN-INSTANCE",
+            "                                          VLAN/CEVLAN",
+            "------------------------------------------------------------------------------",
+            "192.168.10.88   00e0-fc12-3456            I -         GE0/0/1        10/-",
+            "192.168.99.10   5489-98ab-cdef            I -         GE0/0/22       99/-",
+            "192.168.20.31   00e0-fc12-3478            I -         GE0/0/2        20/-",
+        ]
+        .join("\r\n")
+    }
+
+    fn hw_stp_brief_text() -> String {
+        [
+            " MSTID  Port                    Role  STP State     Protection",
+            "   0    GigabitEthernet0/0/22   ROOT  FORWARDING    NONE",
+            "   0    GigabitEthernet0/0/23   DESI  FORWARDING    NONE",
+            "   0    GigabitEthernet0/0/24   ALTE  DISCARDING    NONE",
+        ]
+        .join("\r\n")
+    }
+
+    fn hw_stp_region_text() -> String {
+        [
+            " Active region name: (null)",
+            "",
+            " Configuration digest: 0A1B2C3D4E5F60718293A4B5C6D7E8F9",
+            " Region configuration:",
+            "  revision-level: 0",
+            "  instance 0 vlan-mapping: 1 to 4094",
+        ]
+        .join("\r\n")
     }
 
     fn hw_vlan_text(&self) -> String {
@@ -329,6 +411,34 @@ impl MockTransport {
                 let body = Self::hw_interface_brief_text();
                 return self.finish(cmd, &body, 12);
             }
+            "display interface description" => {
+                let body = Self::hw_interface_description_text();
+                return self.finish(cmd, &body, 100);
+            }
+            "display poe power-state" | "display poe interface" | "display poe power" => {
+                let body = Self::hw_poe_power_text();
+                return self.finish(cmd, &body, 100);
+            }
+            "display poe device" => {
+                let body = Self::hw_poe_device_text();
+                return self.finish(cmd, &body, 100);
+            }
+            "display mac-address" | "display mac address-table" => {
+                let body = Self::hw_mac_address_text();
+                return self.finish(cmd, &body, 100);
+            }
+            "display arp" => {
+                let body = Self::hw_arp_text();
+                return self.finish(cmd, &body, 100);
+            }
+            "display stp brief" => {
+                let body = Self::hw_stp_brief_text();
+                return self.finish(cmd, &body, 100);
+            }
+            "display stp region-configuration" => {
+                let body = Self::hw_stp_region_text();
+                return self.finish(cmd, &body, 100);
+            }
             "display vlan" => {
                 let body = self.hw_vlan_text();
                 return self.finish(cmd, &body, 100);
@@ -380,6 +490,11 @@ impl MockTransport {
                 "Warning: traffic-policy TP-OFFICE not applied because classifier is empty.",
                 100,
             );
+        }
+
+        if lower.starts_with("display poe ") {
+            let body = Self::hw_poe_power_text();
+            return self.finish(cmd, &body, 100);
         }
 
         if self.hw_mode == HwMode::System {
@@ -543,6 +658,77 @@ impl MockTransport {
         .join("\r\n")
     }
 
+    fn cs_interfaces_description_text() -> String {
+        [
+            "Interface                      Status         Protocol Description",
+            "Gi1/0/1                        up             up       uplink-to-core",
+            "Gi1/0/2                        err-disabled   down     port-security CRC: 128",
+            "Gi1/0/10                       administratively down down    spare",
+            "Vlan99                         up             up       MGMT",
+        ]
+        .join("\r\n")
+    }
+
+    fn cs_power_inline_text() -> String {
+        [
+            "Available:370.0(w)  Used:30.0(w)  Remaining:340.0(w)",
+            "Interface Admin  Oper       Power   Device              Class Max",
+            "--------- ------ ---------- ------- ------------------- ----- ----",
+            "Gi1/0/1   auto   on         15.4    IP Phone            3     30.0",
+            "Gi1/0/4   auto   on         30.0    IP Camera           4     30.0",
+            "Gi1/0/5   auto   off        power-deny  n/a             n/a   15.4",
+        ]
+        .join("\r\n")
+    }
+
+    fn cs_mac_table_text() -> String {
+        [
+            "          Mac Address Table",
+            "-------------------------------------------",
+            "Vlan    Mac Address       Type        Ports",
+            "----    -----------       --------    -----",
+            "  10    00e0.fc12.3456    DYNAMIC     Gi1/0/1",
+            "  20    00e0.fc12.3478    DYNAMIC     Gi1/0/10",
+            "  99    5489.98ab.cdef    DYNAMIC     Gi1/0/24",
+            "Total Mac Addresses for this criterion: 3",
+        ]
+        .join("\r\n")
+    }
+
+    fn cs_arp_text() -> String {
+        [
+            "Protocol  Address          Age (min)  Hardware Addr   Type   Interface",
+            "Internet  192.168.10.88          12   00e0.fc12.3456  ARPA   GigabitEthernet1/0/1",
+            "Internet  192.168.99.10           3   5489.98ab.cdef  ARPA   GigabitEthernet1/0/24",
+            "Internet  192.168.20.31           7   00e0.fc12.3478  ARPA   GigabitEthernet1/0/10",
+        ]
+        .join("\r\n")
+    }
+
+    fn cs_spanning_tree_text() -> String {
+        [
+            "VLAN0010",
+            "  Spanning tree enabled protocol ieee",
+            "  Root ID    Priority    32778",
+            "             Address     00e0.fc12.3456",
+            "             This bridge is the root",
+            "  Bridge ID  Priority    32778  (priority 32768 sys-id-ext 10)",
+            "  Interface           Role Sts Cost      Prio.Nbr Type",
+            "  ------------------- ---- --- --------- -------- --------------------------------",
+            "  Gi1/0/24            Desg BLK 4         128.24   P2p",
+        ]
+        .join("\r\n")
+    }
+
+    fn cs_spanning_tree_summary_text() -> String {
+        [
+            "Switch is in pvst mode",
+            "Root bridge for: VLAN0010, VLAN0020",
+            "Total number of spanning-tree instances configured: 3",
+        ]
+        .join("\r\n")
+    }
+
     fn cs_help_text() -> String {
         [
             "  show version",
@@ -577,6 +763,24 @@ impl MockTransport {
             "show interface status" | "show interfaces status" => {
                 let body = self.cs_interface_status_text();
                 return self.finish(cmd, &body, 100);
+            }
+            "show interfaces description" | "show interface description" => {
+                return self.finish(cmd, &Self::cs_interfaces_description_text(), 100);
+            }
+            "show power inline" => {
+                return self.finish(cmd, &Self::cs_power_inline_text(), 100);
+            }
+            "show mac address-table" | "show mac-address-table" => {
+                return self.finish(cmd, &Self::cs_mac_table_text(), 100);
+            }
+            "show arp" | "show ip arp" => {
+                return self.finish(cmd, &Self::cs_arp_text(), 100);
+            }
+            "show spanning-tree" | "show spanning-tree brief" => {
+                return self.finish(cmd, &Self::cs_spanning_tree_text(), 100);
+            }
+            "show spanning-tree summary" => {
+                return self.finish(cmd, &Self::cs_spanning_tree_summary_text(), 100);
             }
             "show vlan brief" | "show vlan" => {
                 return self.finish(cmd, &Self::cs_vlan_text(), 100);
@@ -749,6 +953,45 @@ impl MockTransport {
         .join("\r\n")
     }
 
+    fn cold_poe_text() -> String {
+        [
+            "Port      PoE Admin  PoE Status   Power(W)  Class",
+            "GE1/0/1   enable     delivering     6.5      3",
+            "GE1/0/2   enable     delivering     4.0      2",
+            "GE1/0/3   disable    off            0.0      0",
+        ]
+        .join("\r\n")
+    }
+
+    fn cold_mac_table_text() -> String {
+        [
+            "MAC Address        VLAN  Port       Type",
+            "00:1a:2b:3c:4d:5e  10    GE1/0/1    dynamic",
+            "00:1a:2b:3c:4d:60  20    GE1/0/2    dynamic",
+        ]
+        .join("\r\n")
+    }
+
+    fn cold_arp_text() -> String {
+        [
+            "IP Address       MAC Address        VLAN  Interface",
+            "192.168.10.88    00:1a:2b:3c:4d:5e  10    GE1/0/1",
+            "192.168.88.2     00:1a:2b:3c:4d:60  20    GE1/0/2",
+        ]
+        .join("\r\n")
+    }
+
+    fn cold_spanning_tree_text() -> String {
+        [
+            "VLAN 10",
+            "  Spanning tree enabled",
+            "  Interface   Role  State       Cost",
+            "  GE1/0/1     Root  FORWARDING  20000",
+            "  GE1/0/2     Desg  DISCARDING  20000",
+        ]
+        .join("\r\n")
+    }
+
     fn cold_help_text() -> String {
         [
             "  show version",
@@ -775,6 +1018,18 @@ impl MockTransport {
             "show version" => return self.finish(cmd, &Self::cold_version_text(), 100),
             "show interface status" | "show interface brief" => {
                 return self.finish(cmd, &Self::cold_interface_status_text(), 100);
+            }
+            "show poe status" | "show power inline" => {
+                return self.finish(cmd, &Self::cold_poe_text(), 100);
+            }
+            "show mac-address-table" | "show mac address-table" => {
+                return self.finish(cmd, &Self::cold_mac_table_text(), 100);
+            }
+            "show arp" | "show ip arp" => {
+                return self.finish(cmd, &Self::cold_arp_text(), 100);
+            }
+            "show spanning-tree" | "show stp brief" | "show spanning-tree brief" => {
+                return self.finish(cmd, &Self::cold_spanning_tree_text(), 100);
             }
             "show vlan brief" | "show vlan" => {
                 return self.finish(cmd, &Self::cold_vlan_text(), 100);

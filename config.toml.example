@@ -1,0 +1,41 @@
+# SwitchKit v2 BYOK AI 配置示例（仅作模板，绝不包含任何真实密钥）
+# 使用方法：将本文件复制为同目录下的 config.toml，再填写自己的 API Key（或直接在前端设置页保存，程序会在保存时生成 config.toml）。
+# 说明：
+# 1. 程序在用户主动保存配置前不会自动创建 config.toml；
+# 2. 不填写 API Key 时，AI 功能会优雅降级并提示离线，本地串口/体检/Diff/打包等功能不受影响；
+# 3. 本地 Ollama / LM Studio 等本地服务可设置 allow_empty_key = true，无需 API Key 即可调用。
+
+active_profile = "zhipu"
+
+# 智谱 GLM 公开预设（api_key 留空占位）
+[[profiles]]
+id = "zhipu"
+name = "智谱 GLM"
+provider = "zhipu"
+base_url = "https://open.bigmodel.cn/api/paas/v4"
+model = "glm-4.5-flash"
+api_key = ""
+timeout_sec = 30
+allow_empty_key = false
+
+# DeepSeek 公开预设（api_key 留空占位）
+[[profiles]]
+id = "deepseek"
+name = "DeepSeek"
+provider = "deepseek"
+base_url = "https://api.deepseek.com/v1"
+model = "deepseek-chat"
+api_key = ""
+timeout_sec = 30
+allow_empty_key = false
+
+# 本地 Ollama 公开预设（本地服务允许空 Key，timeout_sec 默认 60）
+[[profiles]]
+id = "ollama"
+name = "本地 Ollama"
+provider = "ollama"
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5:7b"
+api_key = ""
+timeout_sec = 60
+allow_empty_key = true
