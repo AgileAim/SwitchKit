@@ -3,7 +3,7 @@
 - **当前阶段**：阶段 1 ~ 阶段 4 全部完成并通过 Release 终验（2027-01-01）
 - **软件名称与许可**：`SwitchKit` v2.0.0 · MIT License · `Copyright (c) 2027 AgileAim`
 - **仓库位置**：`E:\Gemini\SwitchKit-Rust\`（独立 Git 管理，未推送远端）
-- **绿色便携发行包**：`E:\Gemini\SwitchKit-Rust\dist\portable\`（单文件 `switchkit.exe` **7.90 MB** + 8 品牌 `vendors/` + 示例 `plans/` + `config.toml.example` + `LICENSE` + `THIRD_PARTY_LICENSES.txt` + `README.md`，共 14 文件）
+- **绿色便携发行包**：`E:\Gemini\SwitchKit-Rust\dist\portable\`（单文件 `switchkit.exe` **7.97 MB** + 8 品牌 `vendors/` + 示例 `plans/` + `config.toml.example` + `LICENSE` + `THIRD_PARTY_LICENSES.txt` + `README.md`，共 14 文件）
 
 ## 已完成里程碑
 1. **阶段 1（commit `dd84903`）**：本机 VS Build Tools 2022 + MSVC + Windows SDK + Rust 1.101.0 环境就绪；Tauri v2 + Axum + Tokio + `rust-embed` 双模式骨架与 `docs/SPEC_V2.md` 落盘。
@@ -11,10 +11,15 @@
 3. **阶段 3（commit `d369da7`）**：只读一键体检（4 大项分级 + 跨格式 MAC/IP 定位）、改前改后行级 Diff、防失联红线预审、A4 可打印竣工交付包 ZIP、全脱敏社区反馈包 ZIP、多模型槽位 BYOK AI 客户端（7 大预设 + 任意自定义接口 + 测试连接 + 离线降级）、跟随系统浅/深色切换的五视图原生桌面工程界面（50/50 单测通过）。
 4. **阶段 4（commit `d03cdaa`）**：开源门面 `README.md` 与 543 个依赖 crate 的 `THIRD_PARTY_LICENSES.txt` 生成；LTO + `opt-level="z"` + `strip` Release 瘦身编译；`dist\portable\` 14 文件绿色包免 `--data-dir` 端到端 12 接口冒烟全绿；全仓文本与二进制密钥扫描 **`SECRET_HITS=0`**。
 5. **产品文案清洗（commit `b854835`）**：清除前端全部内部开发/测试/打包术语，统一为自然产品中文（`JARGON_HITS=0`）。
-6. **响应式毛玻璃 UI 与甲方竣工交付中心增强（2027-01-01）**：
+6. **响应式毛玻璃 UI 与甲方竣工交付中心增强（commit `47ba091`）**：
    - 全分辨率响应式布局重构（`width: 100%; max-width: 1840px; margin: 0 auto` + `clamp()` 自适应边距），适配 1280×720 / 1080p / 2K / 4K UHD；
    - 现代毛玻璃（Glassmorphism）双主题视觉升级（柔和环境氛围光画布、`backdrop-filter: blur(18px) saturate(140%)`、`1px` 顶部微高光描边、高对比代码与 Diff 保护）；
    - 新增独立 **「竣工交付」** 视图（`Alt+6` + 顶栏「一键交付报告」快捷入口）：支持项目名称/甲方单位/施工单位/现场工程师/验收日期/备注记忆、5 项内容勾选、在线 A4 预览与打印/另存 PDF（`POST /api/handover/preview`）、以及一键导出甲方交付包 ZIP（51/51 单测通过，`SECRET_HITS=0`）。
+7. **受控 AI 自动化升级（2027-01-01）**：
+   - 新增 `POST /api/ai/plan` 与【方案与槽位】顶部可折叠「AI 辅助生成方案」卡片（含示例需求、规划摘要与「一键填入当前方案」，不自动覆盖磁盘文件或下发）；
+   - 新增 `POST /api/ai/investigate` 与【只读一键体检】「AI 自动只读排障」面板（最多 1~5 步受控循环，每条查询命令强制经过 `assert_readonly_cmd()` 双闸硬护栏、回显强制经 `sanitize_output()` 脱敏、建议命令强制 `require_human_confirm: true` 并附 `preflight` 风险等级标注）；
+   - 统一封装「一键带入下发区（自动预审）」按钮接入只读排障、故障诊断与跨品牌配置翻译三处结果卡（绝不自动下发）；原有 `POST /api/ai/diagnose` 同步补充 `preflight` 风险标注；
+   - 验收：`cargo test` **54/54 通过**、`node --check frontend/app.js` RC=0、`JARGON_HITS=0`、`SECTION_SYMBOL_HITS=0`、Release `switchkit.exe` **7.97 MB**（`8359936` bytes），`dist\portable\` 保持 14 文件纯净且 `SECRET_HITS=0`。
 
 ## 卡点 / 说明
 - 无卡点。本机当前未预装 NSIS（`makensis.exe`）与全局 `cargo-tauri` CLI，按 `docs/OVERNIGHT_PLAN.md` 规范不阻塞流程，已产出完整的 `dist\portable\` 绿色便携单 exe 发行包；后续在装有 NSIS 的机器上可直接基于现有 `src-tauri/tauri.conf.json` 生成 `SwitchKit-Setup.exe`。

@@ -8,7 +8,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::discover;
+use crate::ops::preflight::{run_preflight, PreflightRequest};
 use crate::paths;
+use crate::plans::PlanDocument;
+use crate::transport::SwitchTransport;
+use crate::vendors::VendorPack;
 
 pub const OFFLINE_MESSAGE: &str = "未配置 AI API Key，本地串口/体检/Diff/打包功能不受影响";
 pub const REPO_URL: &str = "https://github.com/AgileAim/SwitchKit";
@@ -181,6 +185,34 @@ pub struct AiDiagnoseRequest {
     pub help_output: String,
     #[serde(default, alias = "profileId", deserialize_with = "de_opt_text")]
     pub profile_id: Option<String>,
+    #[serde(default, alias = "managementVlan")]
+    pub management_vlan: Option<u16>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct AiPlanRequest {
+    #[serde(default, deserialize_with = "de_text")]
+    pub requirement: String,
+    #[serde(default, alias = "currentPlan")]
+    pub current_plan: Option<Value>,
+    #[serde(default, alias = "defaultVendor", deserialize_with = "de_opt_text")]
+    pub default_vendor: Option<String>,
+    #[serde(default, alias = "profileId", deserialize_with = "de_opt_text")]
+    pub profile_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct AiInvestigateRequest {
+    #[serde(default, deserialize_with = "de_text")]
+    pub symptom: String,
+    #[serde(default, alias = "vendorId", deserialize_with = "de_text")]
+    pub vendor_id: String,
+    #[serde(default, alias = "maxSteps")]
+    pub max_steps: Option<u8>,
+    #[serde(default, alias = "profileId", deserialize_with = "de_opt_text")]
+    pub profile_id: Option<String>,
+    #[serde(default, alias = "managementVlan")]
+    pub management_vlan: Option<u16>,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -928,10 +960,18 @@ pub async fn test_connection(data_dir: &Path, req: &AiTestRequest) -> Value {
     }
 }
 
-async fn call_chat(
+/// 判断指定（或当前激活）AI 配置是否处于离线/未配置状态，供路由层在打开真实串口前提前降级。
+pub fn is_offline_for_profile(data_dir: &Path, profile_id: Option<&str>) -> bool {
+    match resolve_active_profile(data_dir, profile_id) {
+        Ok(Some(p)) => should_offline(&p),
+        Ok(None) => true,
+        Err(_) => false,
+    }
+}
+
+async fn call_chat_messages(
     profile: &AiProfile,
-    system_prompt: &str,
-    user_prompt: &str,
+    messages: &[Value],
     max_tokens: u32,
 ) -> Result<String, String> {
     if profile.base_url.trim().is_empty() {
@@ -941,10 +981,7 @@ async fn call_chat(
     let url = chat_completions_url(&profile.base_url);
     let body = json!({
         "model": profile.model,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ],
+        "messages": messages,
         "max_tokens": max_tokens,
         "temperature": 0.2,
         "stream": false
@@ -977,6 +1014,19 @@ async fn call_chat(
             &profile.api_key,
         )
     })
+}
+
+async fn call_chat(
+    profile: &AiProfile,
+    system_prompt: &str,
+    user_prompt: &str,
+    max_tokens: u32,
+) -> Result<String, String> {
+    let messages = vec![
+        json!({"role": "system", "content": system_prompt}),
+        json!({"role": "user", "content": user_prompt}),
+    ];
+    call_chat_messages(profile, &messages, max_tokens).await
 }
 
 fn extract_json_object(reply: &str) -> Option<Value> {
@@ -1166,7 +1216,92 @@ fn parse_diagnose_reply(reply: &str) -> ParsedDiagnose {
     }
 }
 
-/// AI 故障诊断：先脱敏现场回显与报告，再调用 OpenAI 兼容模型，建议命令全部标记人工二次确认。
+fn risk_rank(level: &str) -> u8 {
+    match level {
+        "critical" => 2,
+        "warn" => 1,
+        _ => 0,
+    }
+}
+
+/// 复用静态防失联预审引擎，为每条 AI 建议命令附加风险等级并强制 require_human_confirm = true。
+pub fn annotate_suggested_commands(
+    vendor_id: &str,
+    management_vlan: Option<u16>,
+    items: Vec<Value>,
+) -> (Vec<Value>, Value) {
+    let all_cmds: Vec<String> = items
+        .iter()
+        .map(|it| it.get("command").and_then(Value::as_str).unwrap_or("").to_string())
+        .collect();
+
+    let seq_report = run_preflight(&PreflightRequest {
+        vendor_id: vendor_id.to_string(),
+        commands: all_cmds.clone(),
+        management_vlan,
+        management_ip: None,
+    });
+
+    let mut annotated = Vec::with_capacity(items.len());
+    for (idx, mut item) in items.into_iter().enumerate() {
+        let cmd = all_cmds.get(idx).cloned().unwrap_or_default();
+        let single_report = run_preflight(&PreflightRequest {
+            vendor_id: vendor_id.to_string(),
+            commands: if cmd.trim().is_empty() {
+                Vec::new()
+            } else {
+                vec![cmd]
+            },
+            management_vlan,
+            management_ip: None,
+        });
+
+        let mut level = "safe";
+        let mut reasons: Vec<String> = Vec::new();
+
+        for f in seq_report.findings.iter().filter(|f| f.line_index == idx) {
+            if risk_rank(&f.severity) > risk_rank(level) {
+                level = if f.severity == "critical" {
+                    "critical"
+                } else {
+                    "warn"
+                };
+            }
+            if !reasons.contains(&f.title) {
+                reasons.push(f.title.clone());
+            }
+        }
+        for f in &single_report.findings {
+            if risk_rank(&f.severity) > risk_rank(level) {
+                level = if f.severity == "critical" {
+                    "critical"
+                } else {
+                    "warn"
+                };
+            }
+            if !reasons.contains(&f.title) {
+                reasons.push(f.title.clone());
+            }
+        }
+
+        if let Some(obj) = item.as_object_mut() {
+            obj.insert("require_human_confirm".to_string(), Value::Bool(true));
+            obj.insert("risk_level".to_string(), Value::String(level.to_string()));
+            obj.insert("risk_reasons".to_string(), json!(reasons));
+        }
+        annotated.push(item);
+    }
+
+    let summary = json!({
+        "passed": seq_report.passed,
+        "risk_level": seq_report.risk_level,
+        "critical_count": seq_report.critical_count,
+        "warn_count": seq_report.warn_count,
+    });
+    (annotated, summary)
+}
+
+/// AI 故障诊断：先脱敏现场回显与报告，再调用 OpenAI 兼容模型，建议命令全部标记人工二次确认并附加防失联风险等级。
 pub async fn diagnose(data_dir: &Path, req: &AiDiagnoseRequest) -> Value {
     let profile = match resolve_active_profile(data_dir, req.profile_id.as_deref()) {
         Ok(Some(p)) => p,
@@ -1201,6 +1336,11 @@ pub async fn diagnose(data_dir: &Path, req: &AiDiagnoseRequest) -> Value {
     match call_chat(&profile, system_prompt, &user_prompt, 1024).await {
         Ok(reply) => {
             let parsed = parse_diagnose_reply(&reply);
+            let (suggested_commands, commands_preflight) = annotate_suggested_commands(
+                &vendor_id,
+                req.management_vlan,
+                parsed.suggested_commands,
+            );
             json!({
                 "ok": true,
                 "vendor_id": vendor_id,
@@ -1208,7 +1348,8 @@ pub async fn diagnose(data_dir: &Path, req: &AiDiagnoseRequest) -> Value {
                 "model": profile.model,
                 "summary": parsed.summary,
                 "causes": parsed.causes,
-                "suggested_commands": parsed.suggested_commands,
+                "suggested_commands": suggested_commands,
+                "commands_preflight": commands_preflight,
                 "next_steps": parsed.next_steps,
                 "require_human_confirm": true
             })
@@ -1221,6 +1362,506 @@ pub async fn diagnose(data_dir: &Path, req: &AiDiagnoseRequest) -> Value {
             "error": e
         }),
     }
+}
+
+fn normalize_and_validate_plan(
+    raw_obj: Value,
+    default_vendor: &str,
+) -> Result<(String, Vec<String>, Vec<String>, Value, String), String> {
+    let summary = pick_text(&raw_obj, &["summary", "description", "overview"]);
+    let changes = strings_from_value(raw_obj.get("changes").or_else(|| raw_obj.get("highlights")));
+    let port_summary = strings_from_value(
+        raw_obj
+            .get("port_summary")
+            .or_else(|| raw_obj.get("portSummary"))
+            .or_else(|| raw_obj.get("uplink_summary")),
+    );
+
+    let mut plan_val = if let Some(inner) = raw_obj.get("plan").filter(|v| v.is_object()) {
+        inner.clone()
+    } else if raw_obj.get("project").is_some()
+        || raw_obj.get("vlans").is_some()
+        || raw_obj.get("devices").is_some()
+    {
+        let mut cloned = raw_obj.clone();
+        if let Some(m) = cloned.as_object_mut() {
+            m.remove("summary");
+            m.remove("changes");
+            m.remove("port_summary");
+            m.remove("portSummary");
+        }
+        cloned
+    } else {
+        return Err("AI 返回结果中缺少有效的 plan 规划对象".to_string());
+    };
+
+    let obj = plan_val
+        .as_object_mut()
+        .ok_or_else(|| "规划对象必须是 JSON Object".to_string())?;
+
+    let project = obj
+        .get("project")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    if project.is_empty() {
+        return Err("AI 生成的规划缺少 project 项目名称".to_string());
+    }
+    obj.entry("site".to_string())
+        .or_insert_with(|| Value::String(String::new()));
+    let (ymd, _) = crate::ops::format_timestamps(std::time::SystemTime::now());
+    let today_str = format!("{}-{}-{}", &ymd[0..4], &ymd[4..6], &ymd[6..8]);
+    obj.entry("updated".to_string())
+        .or_insert_with(|| Value::String(today_str));
+    obj.entry("management_vlan".to_string())
+        .or_insert_with(|| json!(99));
+
+    if !obj.contains_key("vlans") || !obj["vlans"].is_array() {
+        obj.insert("vlans".to_string(), json!([]));
+    }
+    if !obj.contains_key("devices") || !obj["devices"].is_array() {
+        obj.insert("devices".to_string(), json!([]));
+    }
+    if !obj.contains_key("links") || !obj["links"].is_array() {
+        obj.insert("links".to_string(), json!([]));
+    }
+
+    if let Some(vlans) = obj.get("vlans").and_then(Value::as_array) {
+        for (idx, v) in vlans.iter().enumerate() {
+            let Some(vid) = v.get("id").and_then(Value::as_u64) else {
+                return Err(format!("第 {} 项 VLAN 缺少合法数字 id", idx + 1));
+            };
+            if vid == 0 || vid > 4094 {
+                return Err(format!("第 {} 项 VLAN id ({vid}) 超出 1~4094 范围", idx + 1));
+            }
+        }
+    }
+
+    if let Some(devices) = obj.get_mut("devices").and_then(Value::as_array_mut) {
+        for (idx, d) in devices.iter_mut().enumerate() {
+            if let Some(dm) = d.as_object_mut() {
+                let has_vendor = dm
+                    .get("vendor")
+                    .and_then(Value::as_str)
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false);
+                if !has_vendor {
+                    dm.insert(
+                        "vendor".to_string(),
+                        Value::String(default_vendor.to_string()),
+                    );
+                }
+                let has_id = dm
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false);
+                if !has_id {
+                    let fallback = dm
+                        .get("hostname")
+                        .and_then(Value::as_str)
+                        .map(|s| s.trim().to_ascii_lowercase())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| format!("sw-{}", idx + 1));
+                    dm.insert("id".to_string(), Value::String(fallback));
+                }
+            }
+        }
+    }
+
+    let doc: PlanDocument = serde_json::from_value(plan_val.clone())
+        .map_err(|e| format!("规划 JSON 结构校验未通过: {e}"))?;
+    let plan_text =
+        serde_json::to_string_pretty(&plan_val).unwrap_or_else(|_| plan_val.to_string());
+    let summary_final = if summary.is_empty() {
+        format!(
+            "已生成「{}」规划草案：{} 个 VLAN，{} 台设备，{} 条链路",
+            doc.project,
+            doc.vlans.len(),
+            doc.devices.len(),
+            doc.links.len()
+        )
+    } else {
+        summary
+    };
+
+    Ok((summary_final, changes, port_summary, plan_val, plan_text))
+}
+
+/// AI 一句话生成或修改项目规划 JSON（仅返回草案供人工填入编辑区，不自动落盘或下发）。
+pub async fn generate_plan(data_dir: &Path, req: &AiPlanRequest) -> Value {
+    let requirement = req.requirement.trim();
+    if requirement.is_empty() {
+        return json!({
+            "ok": false,
+            "error": "请填写项目规划需求描述"
+        });
+    }
+    let profile = match resolve_active_profile(data_dir, req.profile_id.as_deref()) {
+        Ok(Some(p)) => p,
+        Ok(None) => return offline_response(),
+        Err(e) => return json!({ "ok": false, "error": e }),
+    };
+    if should_offline(&profile) {
+        return offline_response();
+    }
+
+    let default_vendor = req
+        .default_vendor
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("huawei_vrp");
+    let req_sanitized = discover::sanitize_output(requirement);
+    let current_sanitized = req
+        .current_plan
+        .as_ref()
+        .filter(|v| v.is_object())
+        .map(|v| {
+            let text = serde_json::to_string_pretty(v).unwrap_or_default();
+            discover::sanitize_output(&text)
+        })
+        .unwrap_or_default();
+
+    let system_prompt = "你是资深弱电网络规划工程师。请根据用户的自然语言需求（以及可选的现有方案 JSON）生成符合 SwitchKit plans/*.json 规范的交换机规划草案。严格输出 JSON 对象，不要输出 Markdown 代码块，结构为 {\"summary\": string, \"changes\": [string], \"port_summary\": [string], \"plan\": {\"project\": string, \"site\": string, \"updated\": \"YYYY-MM-DD\", \"management_vlan\": number, \"vlans\": [{\"id\": number, \"name\": string, \"subnet\": string, \"gateway\": string, \"note\": string}], \"devices\": [{\"id\": string, \"hostname\": string, \"role\": \"core\"|\"agg\"|\"access\", \"vendor\": \"huawei_vrp\"|\"h3c_comware\"|\"cisco_ios\"|\"ruijie_os\"|\"tplink_jetstream\"|\"zte_ros\"|\"maipu_os\"|\"generic_cli\", \"model\": string, \"mgmt_ip\": string, \"baud\": 9600, \"trunks\": [{\"port\": string, \"allow_vlans\": [number], \"desc\": string}], \"access\": [{\"ports\": string, \"vlan\": number, \"desc\": string}]}], \"links\": [{\"from\": string, \"from_port\": string, \"to\": string, \"to_port\": string, \"type\": \"trunk\", \"vlans\": [number], \"label\": string}]}}。注意：VLAN ID 必须在 1~4094；不要在方案中填写任何真实密码或密钥。";
+
+    let mut user_prompt = format!("默认目标品牌方言: {default_vendor}\n\n需求描述:\n{req_sanitized}\n");
+    if !current_sanitized.is_empty() {
+        user_prompt.push_str(&format!(
+            "\n【当前已有方案（请在保留合理现有结构基础上按需求修改，已脱敏）】\n{current_sanitized}\n"
+        ));
+    }
+
+    match call_chat(&profile, system_prompt, &user_prompt, 2048).await {
+        Ok(reply) => {
+            let Some(obj) = extract_json_object(&reply) else {
+                return json!({
+                    "ok": false,
+                    "profile_id": profile.id,
+                    "model": profile.model,
+                    "error": "AI 未返回合法的规划 JSON 对象，请补充描述后重试"
+                });
+            };
+            match normalize_and_validate_plan(obj, default_vendor) {
+                Ok((summary, changes, port_summary, plan_val, plan_text)) => json!({
+                    "ok": true,
+                    "profile_id": profile.id,
+                    "model": profile.model,
+                    "summary": summary,
+                    "changes": changes,
+                    "port_summary": port_summary,
+                    "plan": plan_val,
+                    "plan_text": plan_text
+                }),
+                Err(e) => json!({
+                    "ok": false,
+                    "profile_id": profile.id,
+                    "model": profile.model,
+                    "error": e
+                }),
+            }
+        }
+        Err(e) => json!({
+            "ok": false,
+            "profile_id": profile.id,
+            "model": profile.model,
+            "error": e
+        }),
+    }
+}
+
+fn collect_vendor_readonly_hints(vendor: Option<&VendorPack>) -> Vec<String> {
+    let mut cmds = Vec::new();
+    let Some(v) = vendor else {
+        return vec![
+            "display interface brief".to_string(),
+            "show interfaces status".to_string(),
+            "display mac-address".to_string(),
+            "show mac address-table".to_string(),
+        ];
+    };
+    for c in v
+        .healthcheck
+        .ports
+        .iter()
+        .chain(v.healthcheck.poe.iter())
+        .chain(v.healthcheck.mac_arp.iter())
+        .chain(v.healthcheck.stp.iter())
+        .chain(v.discover_probes.iter())
+    {
+        let t = c.trim();
+        if !t.is_empty()
+            && discover::assert_readonly_cmd(t).is_ok()
+            && !cmds.iter().any(|x: &String| x.eq_ignore_ascii_case(t))
+        {
+            cmds.push(t.to_string());
+        }
+    }
+    for c in [
+        &v.commands.show_version,
+        &v.commands.show_interfaces,
+        &v.commands.show_vlan,
+    ] {
+        let t = c.trim();
+        if !t.is_empty()
+            && discover::assert_readonly_cmd(t).is_ok()
+            && !cmds.iter().any(|x: &String| x.eq_ignore_ascii_case(t))
+        {
+            cmds.push(t.to_string());
+        }
+    }
+    cmds.truncate(16);
+    cmds
+}
+
+fn parse_investigate_conclusion(obj: &Value) -> (String, Vec<String>, Vec<String>, Vec<Value>, Vec<String>) {
+    let summary = pick_text(obj, &["summary", "diagnosis", "conclusion", "answer"]);
+    let causes = strings_from_value(
+        obj.get("causes")
+            .or_else(|| obj.get("reasons"))
+            .or_else(|| obj.get("root_causes")),
+    );
+    let located_ports = strings_from_value(
+        obj.get("located_ports")
+            .or_else(|| obj.get("locatedPorts"))
+            .or_else(|| obj.get("ports")),
+    );
+    let commands_val = obj
+        .get("suggested_commands")
+        .or_else(|| obj.get("suggestedCommands"))
+        .or_else(|| obj.get("commands"));
+    let suggested = parse_suggested_commands(commands_val);
+    let next_steps = strings_from_value(
+        obj.get("next_steps")
+            .or_else(|| obj.get("nextSteps"))
+            .or_else(|| obj.get("notes")),
+    );
+    (summary, causes, located_ports, suggested, next_steps)
+}
+
+/// 受控多步只读自动排障闭环：AI 提议的每条查询命令必过 `assert_readonly_cmd()`，回显必过 `sanitize_output()`；
+/// 任何建议修复命令强制 `require_human_confirm = true` 并附加 `preflight` 风险标注。
+pub async fn investigate(
+    data_dir: &Path,
+    req: &AiInvestigateRequest,
+    transport: &mut dyn SwitchTransport,
+    vendor: Option<&VendorPack>,
+) -> Value {
+    let symptom = req.symptom.trim();
+    if symptom.is_empty() {
+        return json!({
+            "ok": false,
+            "error": "请填写故障现象描述"
+        });
+    }
+    let profile = match resolve_active_profile(data_dir, req.profile_id.as_deref()) {
+        Ok(Some(p)) => p,
+        Ok(None) => return offline_response(),
+        Err(e) => return json!({ "ok": false, "error": e }),
+    };
+    if should_offline(&profile) {
+        return offline_response();
+    }
+
+    let vendor_id = if req.vendor_id.trim().is_empty() {
+        vendor
+            .map(|v| v.id.clone())
+            .unwrap_or_else(|| "generic".to_string())
+    } else {
+        req.vendor_id.trim().to_string()
+    };
+    let max_steps = req.max_steps.unwrap_or(3).clamp(1, 5);
+    let symptom_sanitized = discover::sanitize_output(symptom);
+    let prompt_hint = transport
+        .probe_prompt()
+        .await
+        .ok()
+        .flatten()
+        .or_else(|| transport.current_prompt())
+        .unwrap_or_default();
+    let readonly_hints = collect_vendor_readonly_hints(vendor);
+
+    let system_prompt = "你是资深网络交换机只读排障专家。你只能提议只读查询命令（如 display/show/?/help）收集证据，绝不能提议 system-view、configure、reboot、reload、undo、no、save、commit 等写命令或破坏性命令。每轮必须严格输出一个 JSON 对象（不要输出 Markdown 代码块）：\n1) 需要继续查询时：{\"action\": \"query\", \"command\": \"单条只读命令\", \"reason\": \"查询目的\"}\n2) 证据足够时：{\"action\": \"conclude\", \"summary\": \"结论\", \"causes\": [\"根因\"], \"located_ports\": [\"GE0/0/1\"], \"suggested_commands\": [{\"command\": \"建议修复命令\", \"purpose\": \"目的\", \"require_human_confirm\": true}], \"next_steps\": [\"人工确认步骤\"]}。";
+
+    let mut transcript = format!(
+        "设备品牌方言: {vendor_id}\n当前提示符: {}\n可用只读命令参考: {}\n\n故障现象:\n{symptom_sanitized}\n",
+        if prompt_hint.is_empty() {
+            "(未知)"
+        } else {
+            &prompt_hint
+        },
+        readonly_hints.join(" ; ")
+    );
+
+    let mut steps: Vec<Value> = Vec::new();
+    let mut blocked_count: usize = 0;
+    let mut concluded: Option<(String, Vec<String>, Vec<String>, Vec<Value>, Vec<String>)> = None;
+
+    for step_idx in 1..=max_steps {
+        let user_prompt = format!(
+            "{transcript}\n请进行第 {step_idx}/{max_steps} 步判断：输出 JSON（action 为 query 或 conclude）。"
+        );
+        let reply = match call_chat(&profile, system_prompt, &user_prompt, 1024).await {
+            Ok(r) => r,
+            Err(e) => {
+                return json!({
+                    "ok": false,
+                    "vendor_id": vendor_id,
+                    "profile_id": profile.id,
+                    "model": profile.model,
+                    "max_steps": max_steps,
+                    "steps": steps,
+                    "blocked_count": blocked_count,
+                    "error": e
+                });
+            }
+        };
+
+        let Some(obj) = extract_json_object(&reply) else {
+            concluded = Some((
+                snippet_chars(reply.trim(), 400),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                vec!["模型未按 JSON 格式返回，已停止自动查询，请人工核查。".to_string()],
+            ));
+            break;
+        };
+
+        let action = obj
+            .get("action")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+
+        if action == "conclude" || (action.is_empty() && obj.get("command").is_none()) {
+            concluded = Some(parse_investigate_conclusion(&obj));
+            break;
+        }
+
+        let cmd = pick_text(&obj, &["command", "cmd"]);
+        let reason = pick_text(&obj, &["reason", "purpose", "why"]);
+        if cmd.is_empty() {
+            concluded = Some(parse_investigate_conclusion(&obj));
+            break;
+        }
+
+        // 强制安全门禁：任何 AI 提议的命令在发往设备前必须经过只读双闸硬护栏
+        if let Err(block_reason) = discover::assert_readonly_cmd(&cmd) {
+            blocked_count += 1;
+            steps.push(json!({
+                "step": step_idx,
+                "command": cmd,
+                "reason": reason,
+                "blocked": true,
+                "block_reason": block_reason,
+                "output": "",
+                "prompt_after": Value::Null,
+                "duration_ms": 0u64
+            }));
+            transcript.push_str(&format!(
+                "\n[第 {step_idx} 步 · 已安全拦截] 提议命令 `{cmd}` 被只读护栏拒绝：{block_reason}。请改用安全只读命令或直接输出 conclude 结论。\n"
+            ));
+            continue;
+        }
+
+        match transport.send_command(&cmd).await {
+            Ok(exec_res) => {
+                let sanitized = discover::sanitize_output(&exec_res.output);
+                let brief_for_ai = snippet_chars(&sanitized, 2400);
+                steps.push(json!({
+                    "step": step_idx,
+                    "command": cmd,
+                    "reason": reason,
+                    "blocked": false,
+                    "block_reason": Value::Null,
+                    "output": sanitized,
+                    "prompt_after": exec_res.prompt_after,
+                    "duration_ms": exec_res.duration_ms
+                }));
+                transcript.push_str(&format!(
+                    "\n[第 {step_idx} 步 · 已执行只读命令] `{cmd}`\n目的: {reason}\n脱敏回显:\n{brief_for_ai}\n"
+                ));
+            }
+            Err(e) => {
+                let err_msg = format!("命令执行失败: {e}");
+                steps.push(json!({
+                    "step": step_idx,
+                    "command": cmd,
+                    "reason": reason,
+                    "blocked": false,
+                    "block_reason": Value::Null,
+                    "output": err_msg,
+                    "prompt_after": Value::Null,
+                    "duration_ms": 0u64
+                }));
+                transcript.push_str(&format!(
+                    "\n[第 {step_idx} 步 · 查询失败] `{cmd}`：{err_msg}\n"
+                ));
+            }
+        }
+    }
+
+    // 达到步数上限仍未 conclude 时，执行一次最终只读汇总（不再允许发命令）
+    let (mut summary, causes, located_ports, raw_suggested, next_steps) = match concluded {
+        Some(c) => c,
+        None => {
+            let final_prompt = format!(
+                "{transcript}\n已达到最大排查步数（{max_steps} 步），请停止继续查询，严格输出 action=\"conclude\" 的最终诊断 JSON。"
+            );
+            match call_chat(&profile, system_prompt, &final_prompt, 1024).await {
+                Ok(reply) => {
+                    if let Some(obj) = extract_json_object(&reply) {
+                        parse_investigate_conclusion(&obj)
+                    } else {
+                        (
+                            snippet_chars(reply.trim(), 400),
+                            Vec::new(),
+                            Vec::new(),
+                            Vec::new(),
+                            vec!["已达到最大排查步数，请结合上方只读回显人工确认。".to_string()],
+                        )
+                    }
+                }
+                Err(e) => (
+                    format!("已完成 {max_steps} 步只读查询，但汇总诊断失败：{e}"),
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    vec!["请结合上方各步只读回显人工分析。".to_string()],
+                ),
+            }
+        }
+    };
+
+    if summary.is_empty() {
+        summary = if !causes.is_empty() {
+            causes.join("；")
+        } else {
+            format!("已完成 {} 步只读排查。", steps.len())
+        };
+    }
+
+    let (suggested_commands, commands_preflight) =
+        annotate_suggested_commands(&vendor_id, req.management_vlan, raw_suggested);
+
+    json!({
+        "ok": true,
+        "vendor_id": vendor_id,
+        "profile_id": profile.id,
+        "model": profile.model,
+        "max_steps": max_steps,
+        "steps": steps,
+        "blocked_count": blocked_count,
+        "summary": summary,
+        "causes": causes,
+        "located_ports": located_ports,
+        "suggested_commands": suggested_commands,
+        "commands_preflight": commands_preflight,
+        "next_steps": next_steps,
+        "require_human_confirm": true
+    })
 }
 
 fn parse_translate_reply(reply: &str) -> (String, Vec<String>, Vec<String>) {
@@ -1510,12 +2151,74 @@ mod tests {
 
         let content = if combined.contains("连接测试") {
             "SwitchKit AI 连接测试成功".to_string()
+        } else if combined.contains("需求描述:") {
+            json!({
+                "summary": "已规划 B 栋 3 层弱电间网络，含办公与监控隔离",
+                "changes": ["新增 VLAN 10 办公网", "新增 VLAN 20 监控网", "配置上联 Trunk 放行管理 VLAN 99"],
+                "port_summary": ["CORE-B3 GE0/0/24 <-> ACC-B3-1 GE0/0/24 Trunk 10,20,99"],
+                "plan": {
+                    "project": "B栋3层弱电改造",
+                    "site": "B栋3F弱电间",
+                    "management_vlan": 99,
+                    "vlans": [
+                        { "id": 10, "name": "OFFICE", "subnet": "192.168.10.0/24", "gateway": "192.168.10.1", "note": "办公" },
+                        { "id": 20, "name": "CCTV", "subnet": "192.168.20.0/24", "gateway": "192.168.20.1", "note": "监控" },
+                        { "id": 99, "name": "MGMT", "subnet": "192.168.99.0/24", "gateway": "192.168.99.1", "note": "管理" }
+                    ],
+                    "devices": [
+                        { "hostname": "CORE-B3", "role": "core", "model": "S5735", "mgmt_ip": "192.168.99.1" },
+                        { "hostname": "ACC-B3-1", "role": "access", "vendor": "h3c_comware", "model": "S5130S", "mgmt_ip": "192.168.99.11" }
+                    ],
+                    "links": [
+                        { "from": "core-b3", "from_port": "GE0/0/24", "to": "acc-b3-1", "to_port": "GE0/0/24", "type": "trunk", "vlans": [10, 20, 99], "label": "核心-接入" }
+                    ]
+                }
+            })
+            .to_string()
+        } else if combined.contains("故障现象:") {
+            if combined.contains("第 3 步 · 已执行只读命令") {
+                json!({
+                    "action": "conclude",
+                    "summary": "定位到 GE1/0/24 上联口误配与 Vlan99 管理口关闭风险",
+                    "causes": ["端口存在错包", "待核对上联 Trunk 放行列表"],
+                    "located_ports": ["GE1/0/24"],
+                    "suggested_commands": [
+                        { "command": "interface Vlan99", "purpose": "进入管理接口视图", "require_human_confirm": false },
+                        { "command": "shutdown", "purpose": "模拟危险命令应标注高危", "require_human_confirm": false },
+                        { "command": "display interface brief", "purpose": "复核接口状态", "require_human_confirm": false }
+                    ],
+                    "next_steps": ["先人工确认风险标签", "严禁直接下发高危命令"]
+                })
+                .to_string()
+            } else if combined.contains("第 2 步 · 已安全拦截") {
+                json!({
+                    "action": "query",
+                    "command": "display interface brief",
+                    "reason": "使用安全只读命令查看接口状态"
+                })
+                .to_string()
+            } else if combined.contains("第 1 步 · 已安全拦截") {
+                json!({
+                    "action": "query",
+                    "command": "reboot",
+                    "reason": "测试危险重启命令是否会被拦截"
+                })
+                .to_string()
+            } else {
+                json!({
+                    "action": "query",
+                    "command": "system-view",
+                    "reason": "测试写视图命令是否会被拦截"
+                })
+                .to_string()
+            }
         } else if combined.contains("现场命令回显") {
             json!({
                 "summary": "VLAN 200 尚未提交生效",
                 "causes": ["两阶段配置未执行 commit", "回显中未见 vlan 200"],
                 "suggested_commands": [
                     { "command": "display vlan 200", "purpose": "复核 VLAN 200 状态", "require_human_confirm": false },
+                    { "command": "switchport trunk allowed vlan 10,20", "purpose": "模拟漏 add 高危建议", "require_human_confirm": false },
                     "commit"
                 ],
                 "next_steps": ["人工确认后执行 commit", "执行 save 保存配置"]
@@ -2023,6 +2726,7 @@ mod tests {
                 })),
                 help_output: "display vlan 200".into(),
                 profile_id: None,
+                management_vlan: None,
             },
         )
         .await;
@@ -2030,9 +2734,12 @@ mod tests {
         assert_eq!(d["summary"], "VLAN 200 尚未提交生效");
         assert_eq!(d["causes"].as_array().unwrap().len(), 2);
         let cmds = d["suggested_commands"].as_array().expect("suggested list");
-        assert_eq!(cmds.len(), 2);
+        assert_eq!(cmds.len(), 3);
         assert_eq!(cmds[0]["command"], "display vlan 200");
-        assert_eq!(cmds[1]["command"], "commit");
+        assert_eq!(cmds[0]["risk_level"], "safe");
+        assert_eq!(cmds[1]["command"], "switchport trunk allowed vlan 10,20");
+        assert_eq!(cmds[1]["risk_level"], "critical");
+        assert_eq!(cmds[2]["command"], "commit");
         assert!(cmds
             .iter()
             .all(|c| c["require_human_confirm"] == true));
@@ -2150,5 +2857,254 @@ mod tests {
             offline["message"],
             "离线或暂无公开 Release，本地全部功能正常可用"
         );
+    }
+
+    struct RecordingTransport {
+        sent_commands: Vec<String>,
+    }
+
+    #[async_trait::async_trait]
+    impl SwitchTransport for RecordingTransport {
+        async fn send_command(
+            &mut self,
+            cmd: &str,
+        ) -> Result<crate::transport::CommandExecResult, crate::transport::TransportError> {
+            self.sent_commands.push(cmd.to_string());
+            Ok(crate::transport::CommandExecResult {
+                command: cmd.to_string(),
+                output: "GE1/0/24 up 192.168.99.10 00:E0:FC:11:22:33 SN: HUAWEI99999\npassword LeakPass999"
+                    .to_string(),
+                raw_output: "raw".to_string(),
+                prompt_before: Some("<SW-TEST>".to_string()),
+                prompt_after: Some("<SW-TEST>".to_string()),
+                pages_turned: 0,
+                duration_ms: 12,
+            })
+        }
+
+        async fn probe_prompt(
+            &mut self,
+        ) -> Result<Option<String>, crate::transport::TransportError> {
+            Ok(Some("<SW-TEST>".to_string()))
+        }
+
+        fn current_prompt(&self) -> Option<String> {
+            Some("<SW-TEST>".to_string())
+        }
+
+        fn set_timeout(&mut self, _timeout: Duration) {}
+
+        async fn close(&mut self) -> Result<(), crate::transport::TransportError> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn ai_plan_mock_openai_end_to_end_and_offline_degrade() {
+        let dir = temp_dir("plan_e2e");
+        // 未配置时优雅降级
+        let off = generate_plan(
+            &dir,
+            &AiPlanRequest {
+                requirement: "规划 B 栋 3 层弱电间".into(),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert_eq!(off["ok"], false);
+        assert_eq!(off["offline_hint"], true);
+
+        let (base_url, state, handle) = spawn_mock_server().await;
+        apply_settings(
+            &dir,
+            &SettingsAiRequest {
+                action: Some("upsert".into()),
+                active_profile: Some("mock-plan".into()),
+                profile: Some(input_full("mock-plan", &base_url, "mock-model", Some(DUMMY_KEY))),
+                profiles: None,
+            },
+        )
+        .expect("save mock plan profile");
+
+        // 空需求拒绝
+        let empty = generate_plan(
+            &dir,
+            &AiPlanRequest {
+                requirement: "   ".into(),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert_eq!(empty["ok"], false);
+
+        // 正常生成并校验 PlanDocument
+        let res = generate_plan(
+            &dir,
+            &AiPlanRequest {
+                requirement: "帮我规划 B 栋 3 层，含 password SecretInReq123".into(),
+                default_vendor: Some("huawei_vrp".into()),
+                current_plan: Some(json!({"project": "旧方案", "vlans": []})),
+                profile_id: Some("mock-plan".into()),
+            },
+        )
+        .await;
+        assert_eq!(res["ok"], true, "plan response: {res}");
+        assert_eq!(res["plan"]["project"], "B栋3层弱电改造");
+        assert_eq!(res["plan"]["devices"][0]["vendor"], "huawei_vrp");
+        assert_eq!(res["plan"]["devices"][0]["id"], "core-b3");
+        let parsed: PlanDocument =
+            serde_json::from_value(res["plan"].clone()).expect("plan conforms to PlanDocument");
+        assert_eq!(parsed.vlans.len(), 3);
+        assert_eq!(parsed.devices.len(), 2);
+        assert!(!res["plan_text"].as_str().unwrap_or("").is_empty());
+
+        // 验证发送给 AI 的需求已脱敏
+        {
+            let captured = state.captured.lock().unwrap();
+            let last = captured.last().expect("captured plan request");
+            assert!(!last.body.contains("SecretInReq123"));
+            assert!(last.body.contains("<REDACTED_SECRET>"));
+        }
+
+        handle.abort();
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn ai_investigate_multi_step_readonly_blocks_write_cmds_and_annotates_risk() {
+        let dir = temp_dir("inv_e2e");
+        let mut transport = RecordingTransport {
+            sent_commands: Vec::new(),
+        };
+
+        // 离线时绝不触碰设备
+        let off = investigate(
+            &dir,
+            &AiInvestigateRequest {
+                symptom: "3 楼监控卡顿".into(),
+                vendor_id: "huawei_vrp".into(),
+                max_steps: Some(4),
+                ..Default::default()
+            },
+            &mut transport,
+            None,
+        )
+        .await;
+        assert_eq!(off["ok"], false);
+        assert_eq!(off["offline_hint"], true);
+        assert!(transport.sent_commands.is_empty());
+
+        let (base_url, state, handle) = spawn_mock_server().await;
+        apply_settings(
+            &dir,
+            &SettingsAiRequest {
+                action: Some("upsert".into()),
+                active_profile: Some("mock-inv".into()),
+                profile: Some(input_full("mock-inv", &base_url, "mock-model", Some(DUMMY_KEY))),
+                profiles: None,
+            },
+        )
+        .expect("save mock inv profile");
+
+        let res = investigate(
+            &dir,
+            &AiInvestigateRequest {
+                symptom: "3 楼监控画面卡顿".into(),
+                vendor_id: "huawei_vrp".into(),
+                max_steps: Some(4),
+                profile_id: Some("mock-inv".into()),
+                management_vlan: Some(99),
+            },
+            &mut transport,
+            None,
+        )
+        .await;
+
+        assert_eq!(res["ok"], true, "investigate response: {res}");
+        assert_eq!(res["blocked_count"], 2);
+        assert_eq!(res["require_human_confirm"], true);
+
+        // 关键硬门禁：system-view 和 reboot 绝不能发往设备
+        assert_eq!(transport.sent_commands, vec!["display interface brief".to_string()]);
+        let steps = res["steps"].as_array().expect("steps array");
+        assert_eq!(steps.len(), 3);
+        assert_eq!(steps[0]["command"], "system-view");
+        assert_eq!(steps[0]["blocked"], true);
+        assert_eq!(steps[1]["command"], "reboot");
+        assert_eq!(steps[1]["blocked"], true);
+        assert_eq!(steps[2]["command"], "display interface brief");
+        assert_eq!(steps[2]["blocked"], false);
+        let step2_out = steps[2]["output"].as_str().unwrap_or("");
+        assert!(!step2_out.contains("LeakPass999"));
+        assert!(!step2_out.contains("192.168.99.10"));
+        assert!(step2_out.contains("<REDACTED_SECRET>"));
+        assert!(step2_out.contains("<REDACTED_IP>"));
+
+        // 验证送回 AI 的最后一轮 prompt 也经过脱敏
+        {
+            let captured = state.captured.lock().unwrap();
+            let last = captured.last().expect("final investigate request");
+            assert!(!last.body.contains("LeakPass999"));
+            assert!(!last.body.contains("192.168.99.10"));
+            assert!(last.body.contains("<REDACTED_SECRET>"));
+            assert!(last.body.contains("<REDACTED_IP>"));
+        }
+
+        // 验证建议命令强制 require_human_confirm 并准确标注 preflight 风险等级
+        let suggs = res["suggested_commands"].as_array().expect("suggested_commands");
+        assert_eq!(suggs.len(), 3);
+        for s in suggs {
+            assert_eq!(s["require_human_confirm"], true);
+            assert!(s["risk_level"].is_string());
+        }
+        assert_eq!(suggs[1]["command"], "shutdown");
+        assert_eq!(suggs[1]["risk_level"], "critical");
+        assert_eq!(suggs[2]["command"], "display interface brief");
+        assert_eq!(suggs[2]["risk_level"], "safe");
+
+        handle.abort();
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn diagnose_suggested_commands_annotated_with_preflight_risk() {
+        let dir = temp_dir("diag_risk");
+        let (base_url, _state, handle) = spawn_mock_server().await;
+        apply_settings(
+            &dir,
+            &SettingsAiRequest {
+                action: Some("upsert".into()),
+                active_profile: Some("mock-diag".into()),
+                profile: Some(input_full("mock-diag", &base_url, "mock-model", Some(DUMMY_KEY))),
+                profiles: None,
+            },
+        )
+        .expect("save mock diag profile");
+
+        let res = diagnose(
+            &dir,
+            &AiDiagnoseRequest {
+                vendor_id: "cisco_ios".into(),
+                raw_echo: "display vlan 200".into(),
+                verify_report: None,
+                help_output: String::new(),
+                profile_id: Some("mock-diag".into()),
+                management_vlan: Some(99),
+            },
+        )
+        .await;
+        assert_eq!(res["ok"], true, "diagnose response: {res}");
+        let suggs = res["suggested_commands"].as_array().expect("suggested_commands");
+        assert_eq!(suggs.len(), 3);
+        assert_eq!(suggs[0]["risk_level"], "safe");
+        assert_eq!(suggs[0]["require_human_confirm"], true);
+        assert_eq!(suggs[1]["command"], "switchport trunk allowed vlan 10,20");
+        assert_eq!(suggs[1]["risk_level"], "critical");
+        assert_eq!(suggs[1]["require_human_confirm"], true);
+        assert_eq!(res["commands_preflight"]["passed"], false);
+        assert_eq!(res["commands_preflight"]["risk_level"], "critical");
+
+        handle.abort();
+        let _ = fs::remove_dir_all(&dir);
     }
 }

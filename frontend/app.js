@@ -9,6 +9,10 @@ const state = {
   lastDiscover: null,
   lastHealthcheck: null,
   lastApply: null,
+  lastAiPlan: null,
+  lastAiInvestigate: null,
+  lastAiDiagnose: null,
+  lastAiTranslate: null,
   lastHandoverHtml: "",
   aiSettings: { active_profile: "", profiles: [], presets: [], config_exists: false },
   editingProfileId: null,
@@ -180,13 +184,21 @@ async function loadVendors() {
     .map((v) => `<option value="${esc(v.id)}">${esc(v.name)} (${esc(v.id)})</option>`)
     .join("");
 
-  ["hcVendorSelect", "applyVendorSelect", "diagVendorSelect", "transSourceVendor", "transTargetVendor"].forEach(
+  [
+    "hcVendorSelect",
+    "applyVendorSelect",
+    "diagVendorSelect",
+    "transSourceVendor",
+    "transTargetVendor",
+    "aiPlanVendorSelect",
+  ].forEach(
     (id, idx) => {
       const el = document.getElementById(id);
       if (!el) return;
       el.innerHTML = optsHtml;
       if (idx === 3 && state.vendors.some((v) => v.id === "cisco_ios")) el.value = "cisco_ios";
       if (idx === 4 && state.vendors.some((v) => v.id === "huawei_vrp")) el.value = "huawei_vrp";
+      if (idx === 5 && state.vendors.some((v) => v.id === "huawei_vrp")) el.value = "huawei_vrp";
     }
   );
 
@@ -1168,13 +1180,219 @@ async function deleteAiProfile() {
   toast(`已删除模型配置 ${id}`);
 }
 
+/* ==================== 8.1 受控 AI 风险标签与一键带入下发区（自动预审，不自动执行） ==================== */
+function riskBadgeHtml(level) {
+  if (level === "critical") return `<span class="tag tag-crit">高危风险</span>`;
+  if (level === "warn") return `<span class="tag tag-warn">风险提醒</span>`;
+  return `<span class="tag tag-ok">预审安全</span>`;
+}
+
+function renderSuggestedCommandsHtml(list) {
+  return (list || [])
+    .map((c) => {
+      const reasons = Array.isArray(c.risk_reasons) && c.risk_reasons.length
+        ? `<div class="muted mt-6">风险说明：${esc(c.risk_reasons.join("；"))}</div>`
+        : "";
+      const rowCls = c.risk_level === "critical" ? "critical" : c.risk_level === "warn" ? "warn" : "";
+      return `<div class="finding-row ${rowCls}">
+        <div class="row-gap">
+          <code>${esc(c.command)}</code>
+          ${riskBadgeHtml(c.risk_level)}
+          <span class="tag tag-warn">需人工确认</span>
+          <span class="muted">${esc(c.purpose || "")}</span>
+        </div>
+        ${reasons}
+      </div>`;
+    })
+    .join("");
+}
+
+async function carryCommandsToApply(commandsText, vendorId, sourceLabel) {
+  const clean = String(commandsText || "").trim();
+  if (!clean) {
+    toast("暂无可带入的命令", true);
+    return;
+  }
+  const applyVendor = document.getElementById("applyVendorSelect");
+  if (vendorId && state.vendors.some((v) => v.id === vendorId)) {
+    applyVendor.value = vendorId;
+  }
+  document.getElementById("applyCommandsEditor").value = clean;
+  switchView("apply");
+  await runPreflight();
+  toast(`已从${sourceLabel}带入下发区并完成防失联预审，请人工核对后再决定是否下发`);
+}
+
+async function runAiPlan() {
+  const box = document.getElementById("aiPlanResultBox");
+  const requirement = document.getElementById("aiPlanReqInput").value.trim();
+  if (!requirement) {
+    toast("请先输入项目规划需求描述", true);
+    return;
+  }
+  const basedOnCurrent = document.getElementById("aiPlanBasedOnCurrent").checked;
+  const default_vendor = document.getElementById("aiPlanVendorSelect").value || "huawei_vrp";
+  box.innerHTML = `<span class="muted">正在生成规划草案...</span>`;
+
+  const res = await api("/api/ai/plan", {
+    method: "POST",
+    body: JSON.stringify({
+      requirement,
+      default_vendor,
+      current_plan: basedOnCurrent ? state.planObj : null,
+    }),
+  });
+  if (res.offline_hint) {
+    box.innerHTML = `<div class="finding-row warn">${esc(res.message)}</div>`;
+    return;
+  }
+  if (!res.ok) {
+    box.innerHTML = `<div class="finding-row critical">${esc(res.error || "生成规划草案失败")}</div>`;
+    return;
+  }
+  state.lastAiPlan = res;
+  const p = res.plan || {};
+  const vlanCount = Array.isArray(p.vlans) ? p.vlans.length : 0;
+  const devCount = Array.isArray(p.devices) ? p.devices.length : 0;
+  const linkCount = Array.isArray(p.links) ? p.links.length : 0;
+  const changesHtml = (res.changes || []).length
+    ? `<div class="mt-6"><strong>要点摘要：</strong>${esc(res.changes.join("；"))}</div>`
+    : "";
+  const portHtml = (res.port_summary || []).length
+    ? `<div class="muted mt-6">端口/上联：${esc(res.port_summary.join("；"))}</div>`
+    : "";
+  box.innerHTML = `
+    <div class="subcard">
+      <div class="slot-top">
+        <strong>规划草案：${esc(p.project || "未命名项目")}</strong>
+        <div class="row-gap">
+          <span class="tag tag-ok">${vlanCount} 个 VLAN</span>
+          <span class="tag tag-ok">${devCount} 台设备</span>
+          <span class="tag">${linkCount} 条链路</span>
+          <button class="btn btn-primary btn-xs" id="applyAiPlanDraftBtn" type="button">一键填入当前方案</button>
+        </div>
+      </div>
+      <div class="mt-6">${esc(res.summary || "")}</div>
+      ${changesHtml}
+      ${portHtml}
+      <div class="muted mt-6">点击「一键填入当前方案」仅会回填到当前表单与 JSON 编辑区，不会自动覆盖磁盘文件或下发到设备。</div>
+    </div>
+  `;
+  document.getElementById("applyAiPlanDraftBtn").addEventListener("click", () => {
+    if (!state.lastAiPlan?.plan) return;
+    state.planObj = JSON.parse(JSON.stringify(state.lastAiPlan.plan));
+    syncEditorAndVisual();
+    if (!state.activePlanFile) {
+      document.getElementById("activePlanTitle").textContent = "AI 规划草案（未保存）";
+      document.getElementById("activePlanBadge").textContent = "待核对保存";
+    }
+    document.getElementById("savePlanBtn").disabled = false;
+    toast("规划草案已填入编辑区，请核对后手动点击「保存方案」");
+  });
+}
+
+async function runAiInvestigate() {
+  const box = document.getElementById("aiInvResultBox");
+  const symptom = document.getElementById("aiInvSymptomInput").value.trim();
+  if (!symptom) {
+    toast("请先填写故障现象描述", true);
+    return;
+  }
+  const vendor_id = document.getElementById("hcVendorSelect").value || "huawei_vrp";
+  const max_steps = Number(document.getElementById("aiInvMaxSteps").value) || 3;
+  box.className = "";
+  box.innerHTML = `<span class="muted">正在分步执行只读排障查询...</span>`;
+
+  const res = await api("/api/ai/investigate", {
+    method: "POST",
+    body: JSON.stringify({
+      ...buildTransportPayload(),
+      vendor_id,
+      symptom,
+      max_steps,
+    }),
+  });
+  if (res.offline_hint) {
+    box.innerHTML = `<div class="finding-row warn">${esc(res.message)}</div>`;
+    return;
+  }
+  if (!res.ok) {
+    box.innerHTML = `<div class="finding-row critical">${esc(res.error || "自动只读排障失败")}</div>`;
+    return;
+  }
+  state.lastAiInvestigate = res;
+
+  const stepsHtml = (res.steps || [])
+    .map((st) => {
+      const cls = st.blocked ? "inv-step inv-step-blocked" : "inv-step";
+      const badge = st.blocked
+        ? `<span class="tag tag-crit">已安全拦截</span>`
+        : `<span class="tag tag-ok">只读已执行 · ${esc(st.duration_ms ?? 0)} ms</span>`;
+      const detail = st.blocked
+        ? `<div class="mt-6">拦截原因：${esc(st.block_reason || "非只读命令")}</div>`
+        : `<details class="raw-fold mt-6"><summary>查看脱敏回显摘要</summary><pre class="cli-pre">${esc(st.output || "(无输出)")}</pre></details>`;
+      return `
+        <div class="${cls}">
+          <div class="slot-top">
+            <div class="row-gap">
+              <strong>步骤 ${esc(st.step)}</strong>
+              <code>${esc(st.command)}</code>
+            </div>
+            ${badge}
+          </div>
+          ${st.reason ? `<div class="muted mt-6">目的：${esc(st.reason)}</div>` : ""}
+          ${detail}
+        </div>
+      `;
+    })
+    .join("");
+
+  const portsHtml = (res.located_ports || []).length
+    ? `<div class="row-gap mt-6"><span class="muted">定位端口：</span>${res.located_ports.map((p) => `<span class="tag tag-warn mono">${esc(p)}</span>`).join("")}</div>`
+    : "";
+  const suggList = res.suggested_commands || [];
+  const carryBtnHtml = suggList.length
+    ? `<button class="btn btn-primary btn-xs" id="carryInvCmdsBtn" type="button">一键带入下发区（自动预审）</button>`
+    : "";
+
+  box.innerHTML = `
+    <div class="subcard">
+      <div class="slot-top">
+        <strong>最终诊断：${esc(res.summary)}</strong>
+        <div class="row-gap">
+          ${res.blocked_count > 0 ? `<span class="tag tag-crit">已拦截 ${esc(res.blocked_count)} 条非只读提议</span>` : `<span class="tag tag-ok">全程只读安全</span>`}
+          ${carryBtnHtml}
+        </div>
+      </div>
+      <div class="mt-6">可能根因：${esc((res.causes || []).join("；") || "-")}</div>
+      ${portsHtml}
+      ${suggList.length ? `<div class="mt-10">${renderSuggestedCommandsHtml(suggList)}</div>` : ""}
+      ${(res.next_steps || []).length ? `<div class="muted mt-6">后续建议：${esc(res.next_steps.join("；"))}</div>` : ""}
+    </div>
+    <div class="mt-10">
+      <strong>排查轨迹（共 ${(res.steps || []).length} 步）</strong>
+      ${stepsHtml || `<div class="muted mt-6">无需额外查询即得出结论。</div>`}
+    </div>
+  `;
+
+  if (suggList.length) {
+    document.getElementById("carryInvCmdsBtn").addEventListener("click", () => {
+      const text = suggList.map((c) => c.command).filter(Boolean).join("\n");
+      carryCommandsToApply(text, res.vendor_id || vendor_id, "只读排障结论");
+    });
+  }
+}
+
 async function runAiDiagnose() {
   const box = document.getElementById("diagResultBox");
   box.innerHTML = `<span class="muted">正在分析设备回显...</span>`;
+  const vendor_id = document.getElementById("diagVendorSelect").value;
+  const management_vlan = Number(document.getElementById("applyMgmtVlanInput").value) || 99;
   const res = await api("/api/ai/diagnose", {
     method: "POST",
     body: JSON.stringify({
-      vendor_id: document.getElementById("diagVendorSelect").value,
+      vendor_id,
+      management_vlan,
       raw_echo: document.getElementById("diagEchoInput").value,
       help_output: document.getElementById("diagHelpInput").value,
       verify_report: state.lastApply?.verify_report || null,
@@ -1188,30 +1406,40 @@ async function runAiDiagnose() {
     box.innerHTML = `<div class="finding-row critical">${esc(res.error || "AI 诊断请求失败")}</div>`;
     return;
   }
-  const cmds = (res.suggested_commands || [])
-    .map(
-      (c) =>
-        `<div class="finding-row warn"><code>${esc(c.command)}</code> <span class="tag tag-warn">需人工确认</span> <span class="muted ml-8">${esc(c.purpose || "")}</span></div>`
-    )
-    .join("");
+  state.lastAiDiagnose = res;
+  const suggList = res.suggested_commands || [];
+  const cmds = renderSuggestedCommandsHtml(suggList);
+  const carryBtnHtml = suggList.length
+    ? `<button class="btn btn-primary btn-xs" id="carryDiagCmdsBtn" type="button">一键带入下发区（自动预审）</button>`
+    : "";
   box.className = "mt-10";
   box.innerHTML = `
     <div class="subcard">
-      <strong>诊断结论：${esc(res.summary)}</strong>
+      <div class="slot-top">
+        <strong>诊断结论：${esc(res.summary)}</strong>
+        ${carryBtnHtml}
+      </div>
       <div class="mt-6">可能根因：${esc((res.causes || []).join("；") || "-")}</div>
       <div class="mt-6">${cmds}</div>
     </div>
   `;
+  if (suggList.length) {
+    document.getElementById("carryDiagCmdsBtn").addEventListener("click", () => {
+      const text = suggList.map((c) => c.command).filter(Boolean).join("\n");
+      carryCommandsToApply(text, res.vendor_id || vendor_id, "故障诊断");
+    });
+  }
 }
 
 async function runAiTranslate() {
   const box = document.getElementById("transResultBox");
   box.innerHTML = `<span class="muted">正在转换目标品牌配置...</span>`;
+  const target_vendor = document.getElementById("transTargetVendor").value;
   const res = await api("/api/ai/translate", {
     method: "POST",
     body: JSON.stringify({
       source_vendor: document.getElementById("transSourceVendor").value,
-      target_vendor: document.getElementById("transTargetVendor").value,
+      target_vendor,
       source_config: document.getElementById("transSourceInput").value,
     }),
   });
@@ -1223,11 +1451,24 @@ async function runAiTranslate() {
     box.innerHTML = `<div class="finding-row critical">${esc(res.error || "配置翻译失败")}</div>`;
     return;
   }
+  state.lastAiTranslate = res;
+  const carryBtnHtml = String(res.translated_config || "").trim()
+    ? `<button class="btn btn-primary btn-xs" id="carryTransCmdsBtn" type="button">一键带入下发区（自动预审）</button>`
+    : "";
   box.className = "mt-10";
   box.innerHTML = `
+    <div class="slot-top mb-10">
+      <strong>目标品牌 CLI 草案（${esc(res.target_vendor || target_vendor)}）</strong>
+      ${carryBtnHtml}
+    </div>
     <pre class="cli-pre">${esc(res.translated_config)}</pre>
     <div class="muted mt-6">迁移说明：${esc((res.notes || []).join("；"))}</div>
   `;
+  if (String(res.translated_config || "").trim()) {
+    document.getElementById("carryTransCmdsBtn").addEventListener("click", () => {
+      carryCommandsToApply(res.translated_config, res.target_vendor || target_vendor, "配置翻译");
+    });
+  }
 }
 
 async function exportFeedbackZip() {
@@ -1577,6 +1818,16 @@ function bindEvents() {
   document.getElementById("saveAiProfileBtn").addEventListener("click", saveAiProfile);
   document.getElementById("testAiConnBtn").addEventListener("click", testAiConnection);
   document.getElementById("deleteAiProfileBtn").addEventListener("click", deleteAiProfile);
+  document.getElementById("fillSamplePlanReqBtn").addEventListener("click", () => {
+    document.getElementById("aiPlanReqInput").value =
+      "规划 B 栋 3 层弱电间：办公网 VLAN 10（192.168.10.0/24）、监控网 VLAN 20（192.168.20.0/24）、访客 Wi-Fi VLAN 30（192.168.30.0/24）、管理网 VLAN 99（192.168.99.0/24）；1 台华为核心交换机 CORE-B3，2 台接入交换机 ACC-B3-1/2，上联 Trunk 放行全部业务和管理 VLAN。";
+  });
+  document.getElementById("runAiPlanBtn").addEventListener("click", runAiPlan);
+  document.getElementById("fillSampleInvBtn").addEventListener("click", () => {
+    document.getElementById("aiInvSymptomInput").value =
+      "3 楼监控画面卡顿、部分摄像头时通时断，请排查端口错包、PoE 供电与生成树阻塞情况。";
+  });
+  document.getElementById("runAiInvestigateBtn").addEventListener("click", runAiInvestigate);
   document.getElementById("runAiDiagnoseBtn").addEventListener("click", runAiDiagnose);
   document.getElementById("runAiTranslateBtn").addEventListener("click", runAiTranslate);
   document.getElementById("runExportFeedbackBtn").addEventListener("click", exportFeedbackZip);

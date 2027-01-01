@@ -137,6 +137,36 @@
             </div>
           </div>
 
+          <details class="card collapsible-card mb-14" id="aiPlanCard">
+            <summary class="collapsible-head">
+              <div class="row-gap">
+                <strong>AI 辅助生成方案</strong>
+                <span class="tag">需人工核对后保存</span>
+              </div>
+              <span class="muted">用自然语言描述网段、设备与点位需求，生成规划草案后一键填入编辑区</span>
+            </summary>
+            <div class="collapsible-body">
+              <div class="form-grid-3 mb-10">
+                <label class="field">
+                  <span>默认设备品牌</span>
+                  <select id="aiPlanVendorSelect" class="input"></select>
+                </label>
+                <div class="field justify-end">
+                  <label class="check-inline">
+                    <input type="checkbox" id="aiPlanBasedOnCurrent" />
+                    <span>基于当前方案修改</span>
+                  </label>
+                </div>
+                <div class="row-gap align-end justify-end">
+                  <button class="btn btn-xs" id="fillSamplePlanReqBtn" type="button">填入示例需求</button>
+                  <button class="btn btn-primary btn-xs" id="runAiPlanBtn" type="button">生成规划草案</button>
+                </div>
+              </div>
+              <textarea id="aiPlanReqInput" class="note-area" rows="3" placeholder="例如：帮我规划 B 栋 3 层弱电间：办公网 VLAN 10（192.168.10.0/24），监控网 VLAN 20（192.168.20.0/24），管理 VLAN 99；1 台华为核心交换机和 2 台接入交换机，上联做 Trunk 放行全部业务和管理 VLAN..."></textarea>
+              <div id="aiPlanResultBox" class="mt-10"></div>
+            </div>
+          </details>
+
           <div class="drop-banner" id="planDropZone">
             <div>
               <strong>将现场规划 <code>.json</code> 文件直接拖放到此处，或使用右上角导入</strong>
@@ -415,6 +445,37 @@
 
           <div id="hcKeywordHitsBox" class="hidden mt-14"></div>
           <div id="hcSectionsList" class="mt-14 empty-box">点击右上角「执行只读体检」获取设备 4 大项分级诊断与折叠原始回显。</div>
+
+          <!-- AI 自动只读排障 -->
+          <div class="card mt-14" id="aiInvestigateCard">
+            <div class="card-head">
+              <div>
+                <strong>AI 自动只读排障</strong>
+                <span class="muted ml-8">仅执行只读查询并自动隐藏敏感信息；任何修复建议均需人工核对后再决定是否下发</span>
+              </div>
+              <div class="row-gap">
+                <button class="btn btn-xs" id="fillSampleInvBtn" type="button">填入示例故障</button>
+                <button class="btn btn-primary btn-xs" id="runAiInvestigateBtn" type="button">开始只读排障</button>
+              </div>
+            </div>
+            <div class="form-grid-3 mb-10">
+              <label class="field span-2">
+                <span>故障现象描述</span>
+                <input type="text" id="aiInvSymptomInput" class="input" placeholder="如：3 楼监控画面卡顿、部分摄像头时通时断，怀疑端口错包或 PoE 供电告警" />
+              </label>
+              <label class="field">
+                <span>最大自动排查步数</span>
+                <select id="aiInvMaxSteps" class="input mono">
+                  <option value="1">1 步</option>
+                  <option value="2">2 步</option>
+                  <option value="3" selected>3 步（推荐）</option>
+                  <option value="4">4 步</option>
+                  <option value="5">5 步（上限）</option>
+                </select>
+              </label>
+            </div>
+            <div id="aiInvResultBox" class="empty-box">输入故障现象后点击「开始只读排障」，将自动分步查询设备状态、定位异常端口并给出带风险标注的建议命令。</div>
+          </div>
         </section>
 
         <!-- 视图 4：安全下发与高亮 Diff -->

@@ -847,6 +847,64 @@ async fn api_ai_diagnose(
     (StatusCode::OK, Json(v)).into_response()
 }
 
+async fn api_ai_plan(
+    State(state): State<AppState>,
+    Json(req): Json<ai::AiPlanRequest>,
+) -> Response {
+    let v = ai::generate_plan(&state.data_dir, &req).await;
+    (StatusCode::OK, Json(v)).into_response()
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct AiInvestigateApiRequest {
+    #[serde(flatten)]
+    fields: TransportFields,
+    #[serde(flatten)]
+    inner: ai::AiInvestigateRequest,
+}
+
+async fn api_ai_investigate(
+    State(state): State<AppState>,
+    Json(req): Json<AiInvestigateApiRequest>,
+) -> Response {
+    if req.inner.symptom.trim().is_empty() {
+        return (
+            StatusCode::OK,
+            Json(json!({ "ok": false, "error": "请填写故障现象描述" })),
+        )
+            .into_response();
+    }
+    if ai::is_offline_for_profile(&state.data_dir, req.inner.profile_id.as_deref()) {
+        return (StatusCode::OK, Json(ai::offline_response())).into_response();
+    }
+
+    let vendors_dir = paths::vendors_dir(&state.data_dir);
+    let vendor_list = vendors::load_vendors(&vendors_dir).vendors;
+    let vendor = if req.inner.vendor_id.trim().is_empty() {
+        None
+    } else {
+        vendor_list
+            .into_iter()
+            .find(|v| v.id == req.inner.vendor_id.trim())
+    };
+
+    let mut transport = match build_transport(&req.fields, vendor.as_ref(), true, false).await {
+        Ok(Some(t)) => t,
+        Ok(None) => return json_error(StatusCode::BAD_REQUEST, "缺少有效设备连接参数"),
+        Err((status, msg)) => return json_error(status, msg),
+    };
+
+    let v = ai::investigate(
+        &state.data_dir,
+        &req.inner,
+        transport.as_mut(),
+        vendor.as_ref(),
+    )
+    .await;
+    let _ = transport.close().await;
+    (StatusCode::OK, Json(v)).into_response()
+}
+
 async fn api_ai_translate(
     State(state): State<AppState>,
     Json(req): Json<ai::AiTranslateRequest>,
@@ -917,6 +975,8 @@ pub fn build_router(state: AppState) -> Router {
             get(api_settings_ai_get).post(api_settings_ai_save),
         )
         .route("/api/ai/test", post(api_ai_test))
+        .route("/api/ai/plan", post(api_ai_plan))
+        .route("/api/ai/investigate", post(api_ai_investigate))
         .route("/api/ai/diagnose", post(api_ai_diagnose))
         .route("/api/ai/translate", post(api_ai_translate))
         .route("/api/update/check", get(api_update_check))
@@ -1804,6 +1864,35 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(trans_offline["offline_hint"], true);
         assert_eq!(trans_offline["ok"], false);
+
+        let (status, plan_offline) = post_json(
+            app.clone(),
+            "/api/ai/plan",
+            json!({
+                "requirement": "规划 2 台交换机与办公监控 VLAN",
+                "default_vendor": "huawei_vrp"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(plan_offline["offline_hint"], true);
+        assert_eq!(plan_offline["ok"], false);
+
+        let (status, inv_offline) = post_json(
+            app.clone(),
+            "/api/ai/investigate",
+            json!({
+                "mock": true,
+                "mock_scenario": "huawei_two_phase",
+                "vendor_id": "huawei_vrp",
+                "symptom": "3 楼监控画面卡顿",
+                "max_steps": 3
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(inv_offline["offline_hint"], true);
+        assert_eq!(inv_offline["ok"], false);
         assert!(!config_path.exists());
 
         let dummy_key = "TEST_DUMMY_PLACEHOLDER";

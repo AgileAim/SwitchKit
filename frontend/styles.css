@@ -1178,6 +1178,68 @@ pre.cli-pre {
   gap: 10px;
 }
 
+.collapsible-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.collapsible-head {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: clamp(12px, 1.2vw, 16px) clamp(15px, 1.4vw, 22px);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.14s;
+}
+
+.collapsible-head::-webkit-details-marker {
+  display: none;
+}
+
+.collapsible-head:hover {
+  background: var(--glass-subtle);
+}
+
+.collapsible-card[open] .collapsible-head {
+  border-bottom: 1px solid var(--border);
+}
+
+.collapsible-body {
+  padding: clamp(14px, 1.3vw, 20px) clamp(15px, 1.4vw, 22px);
+}
+
+.span-2 {
+  grid-column: span 2;
+}
+
+@media (max-width: 820px) {
+  .span-2 {
+    grid-column: span 1;
+  }
+}
+
+.justify-end {
+  justify-content: flex-end;
+}
+
+.inv-step {
+  border: 1px solid var(--border);
+  border-left: 3.5px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--glass-subtle);
+  padding: 10px 12px;
+  margin-top: 8px;
+}
+
+.inv-step-blocked {
+  border-left-color: var(--crit);
+  background: var(--crit-bg);
+}
+
 .modal-head {
   display: flex;
   align-items: center;
