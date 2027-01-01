@@ -22,7 +22,7 @@
    - 验收：`cargo test` **54/54 通过**、`node --check frontend/app.js` RC=0、`JARGON_HITS=0`、`SECTION_SYMBOL_HITS=0`、Release `switchkit.exe` **7.97 MB**（`8359936` bytes），`dist\portable\` 保持 14 文件纯净且 `SECRET_HITS=0`。
 8. **GitHub Actions CI/发版流水线与开源社区模板（2027-01-01）**：
    - 补齐 `src-tauri/tauri.conf.json` 的 NSIS 打包配置（`targets: ["nsis"]`、`languages: ["SimpChinese", "English"]`、`displayLanguageSelector: false`、`installMode: "currentUser"`、`webviewInstallMode.type: "skip"` 及白名单 `bundle.resources` 排除 `config.toml`）；
-   - 新增仓库内受控脚本 `scripts/secret_scan.py`（零密钥与禁传文件门禁）与 `scripts/gen_third_party_licenses.py`（543 个 crate 许可证清单生成/校验）；
+   - 新增仓库内受控脚本 `scripts/check_leaks.py`（零密钥与禁传文件门禁）与 `scripts/gen_third_party_licenses.py`（543 个 crate 许可证清单生成/校验）；
    - 新增 `.github/workflows/ci.yml`（PR/Push 自动前端校验、`cargo test --locked` 与零密钥扫描）与 `.github/workflows/release.yml`（`v*` Tag 或手动触发自动产出绿色便携 ZIP、`SwitchKit-<tag>-windows-x64-Setup.exe`、`SHA256SUMS.txt` 并发布 Release，内置前置/暂存/产物三道密钥门禁）；
    - 新增 `.github/ISSUE_TEMPLATE/cold-switch-report.yml`、`CONTRIBUTING.md`，并更新 `README.md` 双格式下载与贡献指引；放宽 `vendors.rs` 单测为 `>= 8` 便于社区直接 PR 新增品牌 JSON。
 

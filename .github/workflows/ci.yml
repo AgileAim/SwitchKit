@@ -49,4 +49,4 @@ jobs:
         run: cargo test --locked
 
       - name: Run zero-secret gate scan
-        run: python scripts/secret_scan.py
+        run: python scripts/check_leaks.py

@@ -66,7 +66,7 @@ jobs:
           Write-Host "Resolved release tag=$tag semver=$semver"
 
       - name: Run pre-build zero-secret gate scan
-        run: python scripts/secret_scan.py
+        run: python scripts/check_leaks.py
 
       - name: Check frontend JavaScript syntax
         run: node --check frontend/app.js
@@ -113,7 +113,7 @@ jobs:
           if ($badKeys) { throw "Forbidden *.key file detected in portable staging" }
 
           # Zero-secret gate scan on staged portable directory (fail aborts release)
-          python scripts/secret_scan.py --check-dir $stage
+          python scripts/check_leaks.py --check-dir $stage
 
           $zipPath = "$artifacts/SwitchKit-$tag-windows-x64-portable.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $zipPath -CompressionLevel Optimal -Force
@@ -140,7 +140,7 @@ jobs:
           Write-Host "Built NSIS installer: $dest (source: $($setupExe.FullName))"
 
           # Final zero-secret gate scan on release artifacts directory
-          python scripts/secret_scan.py --check-dir release-artifacts
+          python scripts/check_leaks.py --check-dir release-artifacts
 
       - name: Generate SHA256SUMS.txt
         run: |
