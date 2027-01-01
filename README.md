@@ -7,7 +7,7 @@
 [![Windows x64](https://img.shields.io/badge/Windows%20x64-~8%20MB%20single%20file-0078D6?logo=windows)](https://github.com/AgileAim/SwitchKit/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/AgileAim/SwitchKit/ci.yml?label=CI)](https://github.com/AgileAim/SwitchKit/actions/workflows/ci.yml)
 
-**现场多品牌交换机便携调试工作台**——绿色便携、纯本地运行、零预置密钥，内置只读硬护栏、防配置漏生效三道保险与可选 BYOK AI 副驾，支持 8 大厂商方言，下载即用。
+**现场多品牌交换机便携调试工作台**——绿色便携、纯本地运行、零预置密钥，内置只读安全拦截、防配置漏生效三道保险与可选自带密钥 AI 副驾，支持 8 大厂商方言，下载即用。
 
 ![SwitchKit 完整流程演示：连接模拟设备、只读体检、Ctrl+K 速查、防漏预审与竣工交付](docs/assets/demo.gif)
 
@@ -60,7 +60,7 @@
 | 能力维度 | 传统 SSH / 串口终端 | SwitchKit |
 | :--- | :--- | :--- |
 | 上手门槛 | 需要记命令、记提示符、记各厂商差异 | 8 大厂商外置方言，选品牌即用；模拟模式零门槛体验 |
-| 只读安全 | 全靠人工自觉，容易误敲写命令 | 只读探测与体检强制经过白名单 + 黑名单双闸硬护栏 |
+| 只读安全 | 全靠人工自觉，容易误敲写命令 | 只读探测与体检强制经过只读安全拦截，杜绝误发写命令 |
 | 配置漏生效 | 需人工判断是否提交/保存、是否进入运行配置 | 三道保险：实时提示符与回显监测、外置生效策略提醒、改前改后 Diff 核验 |
 | 防失联 | 误关管理口、误删 VLAN 才发现断网 | 下发前静态预审，拦截 Trunk 漏写 `add`、误关管理 VLAN、整机重置等红线 |
 | 日志可读性 | 黑底白字，关键行靠肉眼找 | 绿/红/黄关键字实时高亮，一键复制原始纯文本 |
@@ -68,7 +68,7 @@
 | 竣工资料 | 手工整理截图、配置与验收单 | 一键导出 A4 验收单与交付包 ZIP，抬头与页脚标识可自定义 |
 | 运行方式 | 依赖本机环境与在线账号 | 单文件绿色便携、纯本地运行、零预置密钥；缺 WebView2 自动切换浏览器模式 |
 | 扩展新品牌 | 等客户端发版 | 直接编辑或新增 `vendors/*.json`，无需重新编译 |
-| AI 能力 | 多为在线订阅 | 可选 BYOK，多模型槽位自由切换；完全离线时核心功能不受影响 |
+| AI 能力 | 多为在线订阅 | 可选自带密钥，多模型槽位自由切换；完全离线时核心功能不受影响 |
 
 ### 支持的厂商与方言
 
@@ -111,7 +111,7 @@ SwitchKit/
 ├── vendors/                    # 8 大品牌外置方言与生效策略 JSON
 ├── plans/                      # 项目规划槽位目录
 │   └── plan.example.json
-├── config.toml.example         # BYOK AI 多模型配置模板（不含任何密钥）
+├── config.toml.example         # 自带密钥 AI 多模型配置模板（不含任何密钥）
 ├── LICENSE                     # MIT 开源许可证
 ├── THIRD_PARTY_LICENSES.txt    # 第三方 Rust 依赖许可证清单
 └── README.md
@@ -132,10 +132,10 @@ SwitchKit/
 
 ---
 
-## BYOK AI 配置与完全离线说明
+## 自带密钥 AI 配置与完全离线说明
 
 - **完全离线可用**：不配置任何 API Key、不创建 `config.toml`、甚至完全断网时，规划槽位编辑、串口/SSH 连接、冷门机只读摸底、4 项只读体检、防失联预审、配置下发与三道保险核验、高亮 Diff、竣工交付包导出与脱敏反馈包导出**全部 100% 正常可用**。
-- **配置自带密钥（BYOK）**：
+- **配置自带密钥**：
   1. 打开界面左侧「**AI 助手与设置**」视图；
   2. 点击顶部的服务商预设芯片（智谱 GLM / DeepSeek / 通义千问 / OpenAI / 本地 Ollama / 本地 LM Studio）或点击「**+ 新建自定义**」；
   3. 自由填写或修改 `Base URL`、`Model ID`、超时秒数与你自己的 `API Key`（本地 Ollama / LM Studio 可勾选「本地免密钥服务」）；
@@ -153,7 +153,7 @@ SwitchKit/
 2. **新增品牌 JSON**：参照 `vendors/huawei_vrp.json` 或 `vendors/cisco_ios.json`，在 `vendors/` 下新建 `<vendor_id>.json`：
    - 填写基础只读命令 `commands`、分页抑制与翻页提示符 `paging`；
    - 在 `activation_policy` 中声明该品牌的提交/激活/保存动作（`device_actions`）、子视图补全规则（`view_rules`）、未生效提示特征（`unapplied_signals`）与改后核验命令（`post_apply_verify`）；
-   - 在 `healthcheck` 与 `discover_probes` 中填写**纯只读**体检与探测命令（自动化校验会确保所有命令通过只读硬护栏）；
+   - 在 `healthcheck` 与 `discover_probes` 中填写**纯只读**体检与探测命令（自动化校验会确保所有命令通过只读安全拦截）；
 3. 提交 Pull Request 即可，合并后用户无需更新程序，直接把新 JSON 放进便携版 `vendors/` 目录或下载新版本即可生效。
 
 ---
