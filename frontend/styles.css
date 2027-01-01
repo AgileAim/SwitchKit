@@ -40,10 +40,10 @@
   --crit: #b33128;
   --crit-bg: rgba(179, 49, 40, 0.12);
 
-  --radius-xl: 16px;
-  --radius-lg: 13px;
-  --radius-md: 9px;
-  --radius-sm: 6px;
+  --radius-xl: 18px;
+  --radius-lg: 14px;
+  --radius-md: 10px;
+  --radius-sm: 7px;
 }
 
 [data-theme="dark"] {
@@ -94,6 +94,7 @@ html, body {
   margin: 0;
   padding: 0;
   min-height: 100%;
+  overflow-x: clip;
   background-color: var(--bg-base);
   background-image:
     radial-gradient(ellipse 68% 58% at 10% -6%, var(--bg-ambient-1), transparent 62%),
@@ -360,9 +361,9 @@ code {
   display: inline-flex;
   background: var(--glass-subtle);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 2.5px;
-  gap: 1px;
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
   flex-shrink: 0;
 }
 
@@ -377,9 +378,9 @@ code {
   display: inline-flex;
   background: var(--glass-subtle);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 2.5px;
-  gap: 1px;
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
 }
 
 .seg-btn {
@@ -388,9 +389,9 @@ code {
   color: var(--text-secondary);
   font-size: 12px;
   padding: 4px 10px;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   cursor: pointer;
-  transition: background 0.14s, color 0.14s;
+  transition: background 0.14s, color 0.14s, box-shadow 0.14s;
 }
 
 .seg-btn:hover:not(.active) {
@@ -1502,4 +1503,161 @@ kbd {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+/* ==================== 现代胶囊质感与全断点响应式布局 ==================== */
+.cmd-trigger-btn {
+  border-radius: 999px;
+}
+
+.table-wrap,
+.diff-box,
+.log-box,
+.code-output,
+pre.mono {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 1120px) {
+  .topbar {
+    padding: 8px 16px;
+    gap: 8px;
+  }
+  .split-2 {
+    grid-template-columns: 1fr;
+  }
+  .views-host {
+    padding: 16px 18px 28px;
+  }
+}
+
+@media (max-width: 680px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+  }
+
+  /* 移动端悬浮毛玻璃底部 Dock */
+  .nav-rail {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    top: auto;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 8px;
+    border-right: none;
+    border: 1px solid var(--border-strong);
+    border-radius: 22px;
+    background: var(--glass-surface-strong);
+    backdrop-filter: blur(24px) saturate(165%);
+    -webkit-backdrop-filter: blur(24px) saturate(165%);
+    box-shadow: var(--glass-highlight), var(--shadow-float);
+    z-index: 45;
+  }
+
+  .rail-brand,
+  .rail-footer {
+    display: none;
+  }
+
+  .rail-menu {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+  }
+
+  .nav-item {
+    justify-content: center;
+    padding: 10px 4px;
+    min-height: 44px;
+    border-radius: 14px;
+  }
+
+  .nav-item span {
+    display: none;
+  }
+
+  .nav-item.active::before {
+    left: 50%;
+    top: auto;
+    bottom: 4px;
+    transform: translateX(-50%);
+    width: 16px;
+    height: 3px;
+  }
+
+  /* 移动端紧凑胶囊顶栏 */
+  .topbar {
+    padding: 8px 12px;
+    min-height: 52px;
+    gap: 8px;
+  }
+
+  .topbar-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .topbar-right {
+    gap: 6px;
+  }
+
+  .app-heading {
+    font-size: 14.5px;
+  }
+
+  #modeBadge,
+  #quickHandoverBtn,
+  #openBrowserBtn,
+  #cmdPaletteTriggerBtn kbd {
+    display: none;
+  }
+
+  .conn-pill {
+    max-width: 165px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+  }
+
+  #connSummaryText {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .theme-seg .seg-btn {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+
+  .views-host {
+    padding: 14px 12px 96px;
+  }
+
+  .card {
+    padding: 14px;
+    border-radius: var(--radius-lg);
+  }
+
+  .view-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .btn {
+    min-height: 34px;
+  }
+
+  .cmd-palette-panel {
+    max-height: 82vh;
+    border-radius: var(--radius-lg);
+  }
 }
