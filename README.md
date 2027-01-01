@@ -1,46 +1,106 @@
-# SwitchKit-Rust（SwitchKit v2）
+# SwitchKit
 
-现场多品牌交换机调试便携工作台（v2 架构：Rust + Axum + Tokio + `rust-embed` + Tauri v2 桌面壳/网页双模式）。
+**现场多品牌交换机便携调试工作台**（Rust + Axum + Tokio + `rust-embed` + Tauri v2 原生桌面壳 / 网页双模式）
 
-## 目录结构
+- **开源协议**：MIT License · `Copyright (c) 2027 AgileAim`
+- **设计定位**：绿色便携、离线优先、只读护栏、防配置漏生效、支持多品牌外置 JSON 方言与 BYOK AI 副驾
 
-- `docs/SPEC_V2.md`：v2 正式架构规格文档（双模式、`vendors/*.json` 外置方言、通用「未生效」防漏三道保险、AI 副驾、产品化分发与开源社区规范）。
-- `vendors/`：外置品牌方言插件目录（8 个品牌 JSON，含通用 `activation_policy`、`paging`、`discover_probes`、`healthcheck`）。
-- `plans/`：项目规划 JSON 目录（100% 兼容 v1 规划文件结构）。
-- `frontend/`：内嵌静态前端资源（编译时由 `rust-embed` 打入二进制）。
-- `src-tauri/`：Tauri v2 原生桌面壳 + Axum 本地 HTTP 后端。
+---
 
-## 启动参数
+## 核心特性
 
-- 默认（双击启动）：打开 Tauri v2 原生桌面窗口，同时启动本地空闲端口 `127.0.0.1:<port>` 服务；顶栏提供「在浏览器打开」按钮。
-- `--web`：跳过桌面窗口，直接启动本地 HTTP 服务并打开系统默认浏览器（若系统缺少 WebView2 Runtime 或窗口创建失败，也会自动退化为此模式）。
-- `--port <端口号>`：指定本地监听端口（默认 `0` 自动分配空闲端口）。
-- `--data-dir <路径>`：显式指定便携数据根目录（默认自动解析为可执行文件同级或包含 `plans/`、`vendors/` 的项目根目录）。
-- `--no-open`：纯网页模式下不自动弹出系统浏览器（便于自动化验证）。
+1. **原生桌面壳 + 网页双模式（零环境依赖）**
+   - 前端资源经 `rust-embed` 编译进单文件 `switchkit.exe`，双击直接打开 Tauri v2 原生桌面窗口；
+   - 顶栏内置「**在浏览器打开**」按钮，支持 `--web` 参数直接启动系统浏览器模式；
+   - **缺 WebView2 优雅退化**：在未安装 WebView2 Runtime 的老旧电脑或离线现场，自动退化为系统浏览器模式并在顶栏给出温和兼容提示，保证现场立即可用。
+2. **8 大外置品牌方言插件（`vendors/*.json`）**
+   - 开箱内置华为（`huawei_vrp`）、华三（`h3c_comware`）、思科（`cisco_ios`）、锐捷（`ruijie_os`）、TP-Link（`tplink_jetstream`）、中兴（`zte_ros`）、迈普（`maipu_os`）与通用冷门 CLI（`generic_cli`）；
+   - 无需重编译二进制，直接编辑或新增 JSON 即可扩展新品牌与冷门型号。
+3. **配置「未生效」通用防漏三道保险 + 下发前防失联红线预审**
+   - **防失联预审**：下发前静态拦截思科 Trunk 漏写 `add` 覆盖原 VLAN、误关/误删管理 VLAN 与管理接口、误删默认路由、整机重置等高危命令；
+   - **第一道保险（实时监测）**：逐条捕获两阶段未提交提示符（如 `[*...]`、`[~...]`）与回显中的告警/未应用关键词；
+   - **第二道保险（外置策略提醒）**：依据各品牌 `activation_policy` 自动提示或按确认补发提交/启用/保存动作，不硬编码单一命令词；
+   - **第三道保险（`before.cfg` vs `after.cfg` 核验）**：下发前后自动抓取运行配置快照、落盘 `backups/`、计算行级绿/红高亮 Diff，并精准列出未进入运行配置的 `missing_items`。
+4. **冷门机只读自动摸底 + 老项目只读一键体检 + 竣工交付包**
+   - 所有只读探测与体检路径强制经过 `assert_readonly_cmd()` 白名单 + 黑名单双闸硬护栏，严禁发出任何写操作或破坏性命令；
+   - 一键体检覆盖端口错包/`err-disable`、PoE 过载、MAC/ARP 表（支持跨格式 MAC 归一化定位）与 STP 阻塞；
+   - 一键导出「**项目竣工交付包 (ZIP)**」，内含零外链 A4 可打印竣工验收单 HTML、项目规划 JSON、改前改后配置与 Diff、体检摸底报告。
+5. **灵活多配置 BYOK AI 副驾（离线 100% 不受影响）**
+   - 内置智谱 GLM、DeepSeek、通义千问、OpenAI、本地 Ollama、本地 LM Studio 等公开接口预设（**API Key 永远留空**），并支持自由创建/切换多套自定义 Base URL、Model ID、超时时间与 API Key；
+   - 支持「测试连接」、未生效回显自动脱敏诊断（所有建议命令强制人工二次确认）与跨品牌旧配置翻译。
 
-## 本地开发与验证
+---
 
-```powershell
-cargo test
-cargo build
+## 快速上手（双模式运行）
+
+### 便携绿色版目录结构
+将 `dist/portable/`（或同级含 `switchkit.exe`、`vendors/`、`plans/` 的文件夹）拷入 U 盘或本地任意目录即可运行，**零注册表写入、零 C 盘 `%APPDATA%` 留痕**：
+
+```text
+SwitchKit/
+├── switchkit.exe               # 单文件主程序（内嵌全部前端资源）
+├── vendors/                    # 8 大品牌外置方言与生效策略 JSON
+├── plans/                      # 项目规划槽位目录（100% 兼容 v1 JSON 格式）
+│   └── plan.example.json
+├── config.toml.example         # BYOK AI 多模型配置模板（不含任何密钥）
+├── LICENSE                     # MIT 开源许可证
+├── THIRD_PARTY_LICENSES.txt    # 第三方 Rust 依赖许可证清单
+└── README.md
 ```
 
-## 阶段 1 API
+### 命令行启动参数
 
-- `GET /api/health`：健康检查与运行状态（版本、模式、便携目录、端口、方案/品牌数量）。
-- `GET /api/plans`：列出 `plans/*.json` 方案槽位（兼容 v1 `{ ok, files, slots }` 返回格式）。
-- `POST /api/plans`：新建或保存规划方案（兼容 `{ file, text }` 或 `{ file, plan }`）。
-- `GET /api/plan?file=...`：读取单个规划方案原文（兼容 v1）。
-- `POST /api/plan`：保存单个规划方案原文（兼容 v1）。
-- `POST /api/plan/delete`：删除非示例方案（`plan.example.json` 受保护，兼容 v1）。
-- `GET /api/vendors`：实时加载同级 `vendors/*.json` 品牌方言包及 `activation_policy`。
-- `POST /api/open-browser`：使用系统默认浏览器打开当前本地工作台 URL。
+```powershell
+# 1. 默认模式：双击或直接运行，打开原生桌面窗口（缺 WebView2 时自动退化为浏览器）
+.\switchkit.exe
 
-## 阶段 2 API 与模块
+# 2. 纯浏览器模式：启动本地空闲端口服务并自动拉起系统默认浏览器
+.\switchkit.exe --web
 
-- `GET /api/health` 扩展字段：`webview2_available`、`webview2_version`、`compat_mode`、`compat_notice`（缺少 WebView2 退化为网页模式时前端顶栏展示兼容提示）。
-- `GET /api/ports`：枚举本机串口（含 USB VID/PID、厂商与产品描述）。
-- `POST /api/probe`：串口（多波特率）/ SSH / Mock 提示符探测（`mock`、`mock_scenario`、`port_name`、`bauds`、`host`、`username`、`password` 等）。
-- `POST /api/discover`：冷门机只读探测（`extra_readonly_cmds` 全部经过只读硬护栏，危险命令返回 HTTP 400；`sanitize` 默认开启脱敏）。
-- `POST /api/apply`：三道防线下发与改后核验（`vendor_id`、`commands`、`dry_run`、`auto_activate`，支持 `mock` / 串口 / SSH）。
-- 核心模块：`src-tauri/src/transport/`（`SwitchTransport`、串口、SSH、Mock）、`src-tauri/src/discover.rs`（只读护栏与脱敏探测）、`src-tauri/src/apply.rs`（「未生效」三道保险引擎）。
+# 3. 指定监听端口与便携数据根目录（自动化测试可附加 --no-open）
+.\switchkit.exe --web --port 18830 --data-dir .
+```
+
+---
+
+## BYOK AI 配置与完全离线说明
+
+- **完全离线可用**：不配置任何 API Key、不创建 `config.toml`、甚至完全断网时，规划槽位编辑、串口/SSH 连接、冷门机只读摸底、4 项只读体检、防失联预审、配置下发与三道保险核验、高亮 Diff、竣工交付包导出与脱敏反馈包导出**全部 100% 正常可用**。
+- **配置自带密钥（BYOK）**：
+  1. 打开界面左侧「**AI 副驾与设置**」视图；
+  2. 点击顶部的服务商预设芯片（智谱 GLM / DeepSeek / 通义千问 / OpenAI / 本地 Ollama / 本地 LM Studio）或点击「**+ 新建自定义**」；
+  3. 自由填写或修改 `Base URL`、`Model ID`、超时秒数与你自己的 `API Key`（本地 Ollama / LM Studio 可勾选「本地免密钥服务」）；
+  4. 点击「**测试连接**」验证延迟与响应，点击「**保存并设为当前激活模型**」即可写入同级 `config.toml`（可保存多套配置随时一键切换）。
+  5. 也可手动将 `config.toml.example` 复制为 `config.toml` 进行编辑。**请勿将含有个人密钥的 `config.toml` 提交到 Git 或分享给他人。**
+
+---
+
+## 如何向社区贡献冷门机型方言（`vendors/*.json`）
+
+欢迎通过 Pull Request 或 Issue 补充更多品牌与冷门工业交换机规则：
+
+1. **现场采集并自动脱敏**：连接冷门交换机后，在「连接与摸底」运行一次只读摸底，随后在「AI 副驾与设置」底部点击「**生成并下载脱敏反馈包**」——程序会自动调用 `sanitize_output()` 抹除密码、团体字、令牌、IPv4、序列号 SN 与 MAC 地址，仅保留安全的 `?`/`help` 语法特征与未生效回显结构，可直接附在 GitHub Issue 中。
+2. **新增品牌 JSON**：参照 `vendors/huawei_vrp.json` 或 `vendors/cisco_ios.json`，在 `vendors/` 下新建 `<vendor_id>.json`：
+   - 填写基础只读命令 `commands`、分页抑制与翻页提示符 `paging`；
+   - 在 `activation_policy` 中声明该品牌的提交/激活/保存动作（`device_actions`）、子视图补全规则（`view_rules`）、未生效提示特征（`unapplied_signals`）与改后核验命令（`post_apply_verify`）；
+   - 在 `healthcheck` 与 `discover_probes` 中填写**纯只读**体检与探测命令（单元测试 `cargo test` 会自动校验所有命令必须通过 `assert_readonly_cmd()` 只读硬护栏）。
+
+---
+
+## 本地编译与测试
+
+环境要求：Windows 10/11 + Visual Studio Build Tools（C++ 桌面开发工作负载 + Windows SDK）+ Rust stable（`x86_64-pc-windows-msvc`）。
+
+```powershell
+# 运行全套单元测试与集成测试
+cargo test
+
+# 编译 Release 优化单文件
+cargo build --release
+```
+
+---
+
+## 版权与许可
+
+本项目基于 [MIT License](./LICENSE) 开源，Copyright (c) 2027 AgileAim。第三方依赖许可证清单详见 [THIRD_PARTY_LICENSES.txt](./THIRD_PARTY_LICENSES.txt)。

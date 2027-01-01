@@ -980,7 +980,7 @@ mod tests {
         AppState {
             data_dir,
             mode: "web".into(),
-            version: "0.1.0".into(),
+            version: env!("CARGO_PKG_VERSION").to_string(),
             url: Arc::new("http://127.0.0.1:0".into()),
             webview2_version: None,
         }

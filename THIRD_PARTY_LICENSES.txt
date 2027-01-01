@@ -1,0 +1,1632 @@
+SwitchKit Third-Party Rust Dependencies License Manifest
+Copyright (c) 2027 AgileAim (SwitchKit itself is licensed under the MIT License)
+Total third-party crates in resolved dependency graph: 543
+==============================================================================
+
+- adler2 v2.0.1
+  License: 0BSD OR MIT OR Apache-2.0
+  Repository: https://github.com/oyvindln/adler2
+- adler32furious v0.1.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/srijs/adler32furious
+- aead v0.6.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/traits
+- aes v0.9.4
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/block-ciphers
+- aes-gcm v0.11.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/AEADs
+- aho-corasick v1.1.5
+  License: Unlicense OR MIT
+  Repository: https://github.com/BurntSushi/aho-corasick
+- alloc-no-stdlib v3.0.0
+  License: BSD-3-Clause
+  Repository: https://github.com/dropbox/rust-alloc-no-stdlib
+- alloc-stdlib v0.3.0
+  License: BSD-3-Clause
+  Repository: https://github.com/dropbox/rust-alloc-no-stdlib
+- anyhow v1.0.105
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/anyhow
+- arbitrary v1.5.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-fuzz/arbitrary/
+- argon2 v0.6.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/password-hashes
+- async-channel v2.5.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/smol-rs/async-channel
+- async-trait v0.1.95
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/async-trait
+- atk v0.19.0
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk3-rs
+- atk-sys v0.19.0
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk3-rs
+- atomic-waker v1.1.2
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/smol-rs/atomic-waker
+- autocfg v1.5.2
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/cuviper/autocfg
+- axum v0.8.9
+  License: MIT
+  Repository: https://github.com/tokio-rs/axum
+- axum-core v0.5.6
+  License: MIT
+  Repository: https://github.com/tokio-rs/axum
+- base16ct v1.0.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/formats
+- base64 v0.21.7
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/marshallpierce/rust-base64
+- base64 v0.22.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/marshallpierce/rust-base64
+- base64 v0.23.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/marshallpierce/rust-base64
+- base64ct v1.8.3
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/formats
+- bcrypt-pbkdf v0.11.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/password-hashes
+- bit-set v0.11.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/contain-rs/bit-vec
+- bit-vec v0.10.2
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/contain-rs/bit-vec
+- bitflags v1.3.2
+  License: MIT/Apache-2.0
+  Repository: https://github.com/bitflags/bitflags
+- bitflags v2.13.4
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/bitflags/bitflags
+- blake2 v0.11.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/hashes
+- block-buffer v0.12.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/utils
+- block-padding v0.4.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/utils
+- block2 v0.6.2
+  License: MIT
+  Repository: https://github.com/madsmtm/objc2
+- blowfish v0.10.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/block-ciphers
+- brotli v9.1.6
+  License: BSD-3-Clause AND MIT
+  Repository: https://github.com/dropbox/rust-brotli
+- brotli-decompressor v6.4.2
+  License: BSD-3-Clause/MIT
+  Repository: https://github.com/dropbox/rust-brotli-decompressor
+- bumpalo v3.20.4
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/fitzgen/bumpalo
+- byteorder v1.5.1
+  License: Unlicense OR MIT
+  Repository: https://github.com/BurntSushi/byteorder
+- bytes v1.12.2
+  License: MIT
+  Repository: https://github.com/tokio-rs/bytes
+- cairo-rs v0.22.11
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk-rs-core
+- cairo-sys-rs v0.22.9
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk-rs-core
+- camino v1.2.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/camino-rs/camino
+- cargo-platform v0.3.5
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/cargo
+- cargo_metadata v0.23.1
+  License: MIT
+  Repository: https://github.com/oli-obk/cargo_metadata
+- cargo_toml v1.0.1
+  License: Apache-2.0 OR MIT
+  Repository: https://gitlab.com/lib.rs/cargo_toml
+- cbc v0.2.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/block-modes
+- cc v1.16.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/cc-rs
+- cesu8 v1.1.0
+  License: Apache-2.0/MIT
+  Repository: https://github.com/emk/cesu8-rs
+- cfb v0.14.0
+  License: MIT
+  Repository: https://github.com/mdsteele/rust-cfb
+- cfg-expr v0.20.11
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/EmbarkStudios/cfg-expr
+- cfg-if v1.0.5
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/cfg-if
+- cfg_aliases v0.2.2
+  License: MIT
+  Repository: https://github.com/katharostech/cfg_aliases
+- chacha20 v0.10.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/stream-ciphers
+- cipher v0.5.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/traits
+- cmov v0.5.4
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/utils
+- combine v4.6.10
+  License: MIT
+  Repository: https://github.com/Marwes/combine
+- concurrent-queue v2.5.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/smol-rs/concurrent-queue
+- const-oid v0.10.3
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/formats
+- cookie v0.18.4
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/SergioBenitez/cookie-rs
+- core-foundation v0.10.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/servo/core-foundation-rs
+- core-foundation-sys v0.8.7
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/servo/core-foundation-rs
+- core_detect v1.0.0
+  License: MIT/Apache-2.0
+  Repository: https://github.com/thomcc/core_detect
+- cpubits v0.1.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/utils
+- cpufeatures v0.3.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/utils
+- crc32fast v1.5.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/srijs/rust-crc32fast
+- crossbeam-channel v0.5.17
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/crossbeam-rs/crossbeam
+- crossbeam-utils v0.8.23
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/crossbeam-rs/crossbeam
+- crypto-bigint v0.7.12
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/crypto-bigint
+- crypto-common v0.2.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/traits
+- crypto-primes v0.7.2
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/entropyxyz/crypto-primes
+- cssparser v0.38.0
+  License: MPL-2.0
+  Repository: https://github.com/servo/rust-cssparser
+- cssparser-macros v0.7.1
+  License: MPL-2.0
+  Repository: https://github.com/servo/rust-cssparser
+- ctor v1.0.15
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/mmastrac/linktime
+- ctr v0.10.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/block-modes
+- ctutils v0.4.9
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/utils
+- curve25519-dalek v5.1.1
+  License: BSD-3-Clause
+  Repository: https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek
+- curve25519-dalek-derive v0.1.1
+  License: MIT/Apache-2.0
+  Repository: https://github.com/dalek-cryptography/curve25519-dalek
+- darling v0.24.1
+  License: MIT
+  Repository: https://github.com/TedDriggs/darling
+- darling_core v0.24.1
+  License: MIT
+  Repository: https://github.com/TedDriggs/darling
+- darling_macro v0.24.1
+  License: MIT
+  Repository: https://github.com/TedDriggs/darling
+- data-encoding v2.12.0
+  License: MIT
+  Repository: https://github.com/ia0/data-encoding
+- dbus v0.9.12
+  License: Apache-2.0/MIT
+  Repository: https://github.com/diwic/dbus-rs
+- delegate v0.13.5
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/kobzol/rust-delegate
+- der v0.8.3
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/formats
+- deranged v0.5.9
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/jhpratt/deranged
+- derive_arbitrary v1.5.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-fuzz/arbitrary
+- derive_more v2.1.1
+  License: MIT
+  Repository: https://github.com/JelteF/derive_more
+- derive_more-impl v2.1.1
+  License: MIT
+  Repository: https://github.com/JelteF/derive_more
+- des v0.9.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/block-ciphers
+- digest v0.11.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/traits
+- dirs v7.0.0
+  License: MIT OR Apache-2.0
+  Repository: https://codeberg.org/dirs/dirs-rs
+- dirs-sys v0.5.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dirs-dev/dirs-sys-rs
+- dispatch2 v0.3.1
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- displaydoc v0.2.7
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/yaahc/displaydoc
+- dlopen2 v0.8.2
+  License: MIT
+  Repository: https://github.com/OpenByteDev/dlopen2
+- dlopen2_derive v0.4.3
+  License: MIT
+  Repository: https://github.com/OpenByteDev/dlopen2
+- dom_query v0.30.1
+  License: MIT
+  Repository: https://github.com/niklak/dom_query
+- dpi v0.1.2
+  License: Apache-2.0 AND MIT
+  Repository: https://github.com/rust-windowing/winit
+- dtoa v1.0.11
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/dtoa
+- dtoa-short v0.3.5
+  License: MPL-2.0
+  Repository: https://github.com/upsuper/dtoa-short
+- dunce v1.0.5
+  License: CC0-1.0 OR MIT-0 OR Apache-2.0
+  Repository: https://gitlab.com/kornelski/dunce
+- dyn-clone v1.0.20
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/dyn-clone
+- ecdsa v0.17.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/signatures
+- ed25519 v3.0.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/signatures
+- ed25519-dalek v3.0.0
+  License: BSD-3-Clause
+  Repository: https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek
+- elliptic-curve v0.14.3
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/traits
+- embed-resource v3.0.12
+  License: MIT
+  Repository: https://github.com/nabijaczleweli/rust-embed-resource
+- embed_plist v1.2.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/nvzqz/embed-plist-rs
+- encoding_rs v0.8.44
+  License: (Apache-2.0 OR MIT) AND BSD-3-Clause
+  Repository: https://github.com/hsivonen/encoding_rs
+- enum_dispatch v0.3.13
+  License: MIT OR Apache-2.0
+  Repository: https://gitlab.com/antonok/enum_dispatch
+- equivalent v1.0.3
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/indexmap-rs/equivalent
+- erased-serde v0.4.12
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/erased-serde
+- errno v0.3.15
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/lambda-fairy/rust-errno
+- event-listener v5.4.2
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/smol-rs/event-listener
+- event-listener-strategy v0.5.4
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/smol-rs/event-listener-strategy
+- fastrand v2.5.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/smol-rs/fastrand
+- fdeflate v0.3.7
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/image-rs/fdeflate
+- ff v0.14.0
+  License: MIT/Apache-2.0
+  Repository: https://github.com/zkcrypto/ff
+- fiat-crypto v0.3.0
+  License: MIT OR Apache-2.0 OR BSD-1-Clause
+  Repository: https://github.com/mit-plv/fiat-crypto
+- field-offset v0.3.8
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/Diggsey/rust-field-offset
+- find-msvc-tools v0.1.18
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/cc-rs
+- flate2 v1.2.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/flate2-rs
+- fnv v1.0.7
+  License: Apache-2.0 / MIT
+  Repository: https://github.com/servo/rust-fnv
+- foldhash v0.2.0
+  License: Zlib
+  Repository: https://github.com/orlp/foldhash
+- form_urlencoded v1.2.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/servo/rust-url
+- futures v0.3.34
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/futures-rs
+- futures-channel v0.3.34
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/futures-rs
+- futures-core v0.3.34
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/futures-rs
+- futures-executor v0.3.34
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/futures-rs
+- futures-io v0.3.34
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/futures-rs
+- futures-macro v0.3.34
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/futures-rs
+- futures-sink v0.3.34
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/futures-rs
+- futures-task v0.3.34
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/futures-rs
+- futures-util v0.3.34
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/futures-rs
+- gdk v0.19.0
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk3-rs
+- gdk-pixbuf v0.22.11
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk-rs-core
+- gdk-pixbuf-sys v0.22.9
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk-rs-core
+- gdk-sys v0.19.0
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk3-rs
+- gdkwayland-sys v0.19.0
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk3-rs
+- gdkx11 v0.19.0
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk3-rs
+- gdkx11-sys v0.19.0
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk3-rs
+- getrandom v0.2.17
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-random/getrandom
+- getrandom v0.3.4
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-random/getrandom
+- getrandom v0.4.4
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-random/getrandom
+- ghash v0.6.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/universal-hashes
+- gio v0.22.11
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk-rs-core
+- gio-sys v0.22.11
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk-rs-core
+- glib v0.22.11
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk-rs-core
+- glib-macros v0.22.11
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk-rs-core
+- glib-sys v0.22.11
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk-rs-core
+- glob v0.3.4
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/glob
+- gobject-sys v0.22.9
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk-rs-core
+- group v0.14.0
+  License: MIT/Apache-2.0
+  Repository: https://github.com/zkcrypto/group
+- gtk v0.19.0
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk3-rs
+- gtk-sys v0.19.0
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk3-rs
+- gtk3-macros v0.19.0
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk3-rs
+- h2 v0.4.21
+  License: MIT
+  Repository: https://github.com/hyperium/h2
+- hashbrown v0.17.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/hashbrown
+- heck v0.5.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/withoutboats/heck
+- hex v0.4.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/KokaKiwi/rust-hex
+- hex-literal v1.1.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/utils
+- hkdf v0.13.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/KDFs/
+- hmac v0.13.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/MACs
+- html5ever v0.40.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/servo/html5ever
+- http v1.6.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/hyperium/http
+- http-body v1.1.0
+  License: MIT
+  Repository: https://github.com/hyperium/http-body
+- http-body-util v0.1.5
+  License: MIT
+  Repository: https://github.com/hyperium/http-body
+- httparse v1.10.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/seanmonstar/httparse
+- httpdate v1.0.4
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/pyfisch/httpdate
+- hybrid-array v0.4.16
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/hybrid-array
+- hyper v1.13.1
+  License: MIT
+  Repository: https://github.com/hyperium/hyper
+- hyper-rustls v0.27.11
+  License: Apache-2.0 OR ISC OR MIT
+  Repository: https://github.com/rustls/hyper-rustls
+- hyper-util v0.1.23
+  License: MIT
+  Repository: https://github.com/hyperium/hyper-util
+- ico v0.6.0
+  License: MIT
+  Repository: https://github.com/mdsteele/rust-ico
+- icu_collections v2.4.0
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- icu_locale_core v2.4.0
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- icu_normalizer v2.4.0
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- icu_normalizer_data v2.4.0
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- icu_properties v2.4.0
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- icu_properties_data v2.4.0
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- icu_provider v2.4.0
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- ident_case v1.0.1
+  License: MIT/Apache-2.0
+  Repository: https://github.com/TedDriggs/ident_case
+- idna v1.1.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/servo/rust-url/
+- idna_adapter v1.2.2
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/hsivonen/idna_adapter
+- indexmap v2.15.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/indexmap-rs/indexmap
+- infer v0.22.0
+  License: MIT
+  Repository: https://github.com/bojand/infer
+- inout v0.2.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/utils
+- io-kit-sys v0.4.1
+  License: MIT / Apache-2.0
+  Repository: https://github.com/jtakakura/io-kit-rs
+- ipnet v2.12.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/krisprice/ipnet
+- is-docker v0.2.0
+  License: MIT
+  Repository: https://github.com/TheLarkInn/is-docker
+- is-wsl v0.4.0
+  License: MIT
+  Repository: https://github.com/TheLarkInn/is-wsl
+- itoa v1.0.19
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/itoa
+- javascriptcore-rs v2.1.0
+  License: MIT
+  Repository: https://github.com/tauri-apps/javascriptcore-rs
+- javascriptcore-rs-sys v2.1.0
+  License: MIT
+  Repository: https://github.com/tauri-apps/javascriptcore-rs
+- jni v0.21.1
+  License: MIT/Apache-2.0
+  Repository: https://github.com/jni-rs/jni-rs
+- jni-sys v0.3.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/jni-rs/jni-sys
+- jni-sys v0.4.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/jni-rs/jni-sys
+- jni-sys-macros v0.4.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/jni-rs/jni-sys
+- js-sys v0.3.109
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys
+- json-patch v5.0.0
+  License: MIT/Apache-2.0
+  Repository: https://github.com/idubrov/json-patch
+- jsonptr v0.8.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/chanced/jsonptr
+- keccak v0.2.4
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/sponges
+- keyboard-types v0.8.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-windowing/keyboard-types
+- lazy_static v1.5.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang-nursery/lazy-static.rs
+- libappindicator v0.10.0
+  License: Apache-2.0 OR MIT
+- libappindicator-sys v0.10.0
+  License: Apache-2.0 OR MIT
+- libc v0.2.192
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/libc
+- libdbus-sys v0.2.7
+  License: Apache-2.0/MIT
+  Repository: https://github.com/diwic/dbus-rs
+- libloading v0.9.1
+  License: ISC
+  Repository: https://github.com/nagisa/rust_libloading/
+- libredox v0.1.25
+  License: MIT
+  Repository: https://gitlab.redox-os.org/redox-os/libredox.git
+- link-section v0.19.5
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/mmastrac/linktime
+- litemap v0.8.3
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- lock_api v0.4.14
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/Amanieu/parking_lot
+- log v0.4.35
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/log
+- lru-slab v0.1.3
+  License: MIT OR Apache-2.0 OR Zlib
+  Repository: https://github.com/Ralith/lru-slab
+- mach2 v0.4.3
+  License: BSD-2-Clause OR MIT OR Apache-2.0
+  Repository: https://github.com/JohnTitor/mach2
+- markup5ever v0.40.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/servo/html5ever
+- matchers v0.2.0
+  License: MIT
+  Repository: https://github.com/hawkw/matchers
+- matchit v0.8.4
+  License: MIT AND BSD-3-Clause
+  Repository: https://github.com/ibraheemdev/matchit
+- md5 v0.8.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/stainless-steel/md5
+- memchr v2.8.4
+  License: Unlicense OR MIT
+  Repository: https://github.com/BurntSushi/memchr
+- memoffset v0.9.1
+  License: MIT
+  Repository: https://github.com/Gilnaa/memoffset
+- mime v0.3.18
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/hyperium/mime
+- mime_guess v2.0.5
+  License: MIT
+  Repository: https://github.com/abonander/mime_guess
+- miniz_oxide v0.8.9
+  License: MIT OR Zlib OR Apache-2.0
+  Repository: https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
+- miniz_oxide v0.9.1
+  License: MIT OR Zlib OR Apache-2.0
+  Repository: https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
+- mio v1.2.6
+  License: MIT
+  Repository: https://github.com/tokio-rs/mio
+- ml-dsa v0.1.3
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/signatures
+- module-lattice v0.2.7
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/KEMs
+- muda v0.22.3
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/tauri-apps/muda
+- multiversion_no_op v1.0.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/hsivonen/multiversion_no_op
+- ndk v0.9.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-mobile/ndk
+- ndk-context v0.1.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-windowing/android-ndk-rs
+- ndk-sys v0.6.0+11769913
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-mobile/ndk
+- new_debug_unreachable v1.0.6
+  License: MIT
+  Repository: https://github.com/mbrubeck/rust-debug-unreachable
+- nix v0.26.4
+  License: MIT
+  Repository: https://github.com/nix-rust/nix
+- nix v0.31.4
+  License: MIT
+  Repository: https://github.com/nix-rust/nix
+- nu-ansi-term v0.50.3
+  License: MIT
+  Repository: https://github.com/nushell/nu-ansi-term
+- num-bigint v0.5.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-num/num-bigint
+- num-conv v0.2.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/jhpratt/num-conv
+- num-integer v0.1.47
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-num/num-integer
+- num-traits v0.2.19
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-num/num-traits
+- num_enum v0.7.7
+  License: BSD-3-Clause OR MIT OR Apache-2.0
+  Repository: https://github.com/illicitonion/num_enum
+- num_enum_derive v0.7.7
+  License: BSD-3-Clause OR MIT OR Apache-2.0
+  Repository: https://github.com/illicitonion/num_enum
+- objc2 v0.6.5
+  License: MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-app-kit v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-cloud-kit v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-core-data v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-core-foundation v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-core-graphics v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-core-image v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-core-location v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-core-text v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-core-video v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-encode v4.1.0
+  License: MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-exception-helper v0.1.1
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-foundation v0.3.2
+  License: MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-io-surface v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-quartz-core v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-ui-kit v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-user-notifications v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- objc2-web-kit v0.3.2
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/madsmtm/objc2
+- once_cell v1.21.4
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/matklad/once_cell
+- open v5.4.5
+  License: MIT
+  Repository: https://github.com/Byron/open-rs
+- option-ext v0.2.0
+  License: MPL-2.0
+  Repository: https://github.com/soc/option-ext.git
+- p256 v0.14.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/elliptic-curves
+- p384 v0.14.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/elliptic-curves
+- p521 v0.14.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/elliptic-curves
+- pageant v0.2.5
+  License: Apache-2.0
+  Repository: https://github.com/warp-tech/russh
+- pango v0.22.9
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk-rs-core
+- pango-sys v0.22.11
+  License: MIT
+  Repository: https://github.com/gtk-rs/gtk-rs-core
+- parking v2.2.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/smol-rs/parking
+- parking_lot v0.12.5
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/Amanieu/parking_lot
+- parking_lot_core v0.9.12
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/Amanieu/parking_lot
+- password-hash v0.6.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/traits
+- pbkdf2 v0.13.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/password-hashes
+- pem-rfc7468 v1.0.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/formats
+- percent-encoding v2.3.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/servo/rust-url/
+- phc v0.6.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/formats
+- phf v0.14.0
+  License: MIT
+  Repository: https://github.com/rust-phf/rust-phf
+- phf_codegen v0.14.0
+  License: MIT
+  Repository: https://github.com/rust-phf/rust-phf
+- phf_generator v0.14.0
+  License: MIT
+  Repository: https://github.com/rust-phf/rust-phf
+- phf_macros v0.14.0
+  License: MIT
+  Repository: https://github.com/rust-phf/rust-phf
+- phf_shared v0.14.0
+  License: MIT
+  Repository: https://github.com/rust-phf/rust-phf
+- pin-project-lite v0.2.19
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/taiki-e/pin-project-lite
+- pkcs1 v0.8.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/formats
+- pkcs5 v0.8.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/formats
+- pkcs8 v0.11.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/formats
+- pkg-config v0.3.34
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/pkg-config-rs
+- plist v1.11.1
+  License: MIT
+  Repository: https://github.com/ebarnard/rust-plist/
+- png v0.18.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/image-rs/image-png
+- poly1305 v0.9.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/universal-hashes
+- polyval v0.7.3
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/universal-hashes
+- potential_utf v0.1.6
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- powerfmt v0.2.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/jhpratt/powerfmt
+- precomputed-hash v0.1.1
+  License: MIT
+  Repository: https://github.com/emilio/precomputed-hash
+- primefield v0.14.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/elliptic-curves
+- primeorder v0.14.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/elliptic-curves
+- proc-macro-crate v3.5.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/bkchr/proc-macro-crate
+- proc-macro2 v1.0.113
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/proc-macro2
+- quick-xml v0.43.0
+  License: MIT
+  Repository: https://github.com/tafia/quick-xml
+- quinn v0.11.12
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/quinn-rs/quinn
+- quinn-proto v0.11.19
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/quinn-rs/quinn
+- quinn-udp v0.5.16
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/quinn-rs/quinn
+- quote v1.0.47
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/quote
+- r-efi v5.3.0
+  License: MIT OR Apache-2.0 OR LGPL-2.1-or-later
+  Repository: https://github.com/r-efi/r-efi
+- r-efi v7.2.0
+  License: MIT OR Apache-2.0 OR LGPL-2.1-or-later
+  Repository: https://github.com/r-efi/r-efi
+- rand v0.10.5
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-random/rand
+- rand_core v0.10.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-random/rand_core
+- rand_pcg v0.10.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-random/rngs
+- raw-window-handle v0.6.2
+  License: MIT OR Apache-2.0 OR Zlib
+  Repository: https://github.com/rust-windowing/raw-window-handle
+- redox_syscall v0.5.18
+  License: MIT
+  Repository: https://gitlab.redox-os.org/redox-os/syscall
+- redox_users v0.5.3
+  License: MIT
+  Repository: https://gitlab.redox-os.org/redox-os/users
+- regex v1.13.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/regex
+- regex-automata v0.4.19
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/regex
+- regex-syntax v0.8.12
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/regex
+- reqwest v0.12.28
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/seanmonstar/reqwest
+- reqwest v0.13.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/seanmonstar/reqwest
+- rfc6979 v0.6.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/signatures
+- ring v0.17.14
+  License: Apache-2.0 AND ISC
+  Repository: https://github.com/briansmith/ring
+- rsa v0.10.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/RSA
+- russh v0.67.1
+  License: Apache-2.0
+  Repository: https://github.com/warp-tech/russh
+- russh-cryptovec v0.66.2
+  License: Apache-2.0
+  Repository: https://github.com/warp-tech/russh
+- russh-util v0.66.0
+  License: Apache-2.0
+  Repository: https://github.com/warp-tech/russh
+- rust-embed v8.14.0
+  License: MIT
+  Repository: https://pyrossh.dev/repos/rust-embed
+- rust-embed-impl v8.14.0
+  License: MIT
+  Repository: https://pyrossh.dev/repos/rust-embed
+- rust-embed-utils v8.14.0
+  License: MIT
+  Repository: https://pyrossh.dev/repos/rust-embed
+- rustc-hash v2.1.5
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/rust-lang/rustc-hash
+- rustc_version v0.4.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/djc/rustc-version-rs
+- rustls v0.23.49
+  License: Apache-2.0 OR ISC OR MIT
+  Repository: https://github.com/rustls/rustls
+- rustls-pki-types v1.16.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rustls/pki-types
+- rustls-webpki v0.103.17
+  License: ISC
+  Repository: https://github.com/rustls/webpki
+- rustversion v1.0.23
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/rustversion
+- ryu v1.0.23
+  License: Apache-2.0 OR BSL-1.0
+  Repository: https://github.com/dtolnay/ryu
+- salsa20 v0.11.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/stream-ciphers
+- same-file v1.0.6
+  License: Unlicense/MIT
+  Repository: https://github.com/BurntSushi/same-file
+- schemars v0.8.22
+  License: MIT
+  Repository: https://github.com/GREsau/schemars
+- schemars_derive v0.8.22
+  License: MIT
+  Repository: https://github.com/GREsau/schemars
+- scopeguard v1.2.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/bluss/scopeguard
+- scrypt v0.12.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/password-hashes
+- sec1 v0.8.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/formats
+- selectors v0.41.0
+  License: MPL-2.0
+  Repository: https://github.com/servo/stylo
+- semver v1.0.28
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/semver
+- serde v1.0.230
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/serde-rs/serde
+- serde-untagged v0.1.9
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/serde-untagged
+- serde_core v1.0.230
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/serde-rs/serde
+- serde_derive v1.0.230
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/serde-rs/serde
+- serde_derive_internals v0.29.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/serde-rs/serde
+- serde_json v1.0.158
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/serde-rs/json
+- serde_path_to_error v0.1.20
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/path-to-error
+- serde_repr v0.1.21
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/serde-repr
+- serde_spanned v0.6.9
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/toml-rs/toml
+- serde_spanned v1.1.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/toml-rs/toml
+- serde_urlencoded v0.7.1
+  License: MIT/Apache-2.0
+  Repository: https://github.com/nox/serde_urlencoded
+- serde_with v3.25.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/jonasbb/serde_with/
+- serde_with_macros v3.25.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/jonasbb/serde_with/
+- serdect v0.4.3
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/formats
+- serialize-to-javascript v0.1.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/chippers/serialize-to-javascript
+- serialize-to-javascript-impl v0.1.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/chippers/serialize-to-javascript
+- serialport v4.10.1
+  License: MPL-2.0
+  Repository: https://github.com/serialport/serialport-rs
+- servo_arc v0.5.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/servo/stylo
+- sha1 v0.11.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/hashes
+- sha2 v0.11.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/hashes
+- shake v0.1.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/XOFs
+- sharded-slab v0.1.7
+  License: MIT
+  Repository: https://github.com/hawkw/sharded-slab
+- shlex v2.0.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/comex/rust-shlex
+- signal-hook-registry v1.4.9
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/vorner/signal-hook
+- signature v3.0.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/traits
+- simd-adler32 v0.3.10
+  License: MIT
+  Repository: https://github.com/mcountryman/simd-adler32
+- simdutf8 v0.1.5
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rusticstuff/simdutf8
+- similar v2.7.0
+  License: Apache-2.0
+  Repository: https://github.com/mitsuhiko/similar
+- siphasher v1.0.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/jedisct1/rust-siphash
+- sirocco v0.4.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/srijs/sirocco
+- slab v0.4.12
+  License: MIT
+  Repository: https://github.com/tokio-rs/slab
+- smallvec v1.16.8
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/smallvec/smallvec
+- socket2 v0.6.7
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/socket2
+- soup3 v0.9.0
+  License: MIT
+  Repository: https://gitlab.gnome.org/World/Rust/soup3-rs
+- soup3-sys v0.9.0
+  License: MIT
+  Repository: https://gitlab.gnome.org/World/Rust/soup3-rs
+- spki v0.8.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/formats
+- sponge-cursor v0.1.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/utils
+- ssh-cipher v0.4.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/SSH
+- ssh-derive v0.4.3
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/SSH
+- ssh-encoding v0.4.4
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/SSH
+- ssh-key v0.7.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/SSH
+- stable_deref_trait v1.2.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/storyyeller/stable_deref_trait
+- static_vcruntime v3.0.0
+  License: MIT OR Apache-2.0 OR Zlib
+  Repository: https://github.com/ChrisDenton/static_vcruntime
+- string_cache v0.11.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/servo/string-cache
+- string_cache_codegen v0.11.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/servo/string-cache
+- strsim v0.11.1
+  License: MIT
+  Repository: https://github.com/rapidfuzz/strsim-rs
+- subtle v2.6.1
+  License: BSD-3-Clause
+  Repository: https://github.com/dalek-cryptography/subtle
+- swift-rs v1.0.9
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/Brendonovich/swift-rs
+- syn v2.0.119
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/syn
+- syn v3.0.15
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/syn
+- sync_wrapper v1.0.3
+  License: Apache-2.0
+  Repository: https://github.com/Actyx/sync_wrapper
+- synstructure v0.14.0
+  License: MIT
+  Repository: https://github.com/mystor/synstructure
+- system-deps v7.0.8
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/gdesmott/system-deps
+- system-deps v9.0.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/gdesmott/system-deps
+- tao v0.38.1
+  License: Apache-2.0
+  Repository: https://github.com/tauri-apps/tao
+- tao-macros v0.1.4
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/tauri-apps/tao
+- target-lexicon v0.13.5
+  License: Apache-2.0 WITH LLVM-exception
+  Repository: https://github.com/bytecodealliance/target-lexicon
+- tauri v2.13.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/tauri-apps/tauri
+- tauri-build v2.8.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/tauri-apps/tauri
+- tauri-codegen v2.8.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/tauri-apps/tauri
+- tauri-macros v2.8.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/tauri-apps/tauri
+- tauri-runtime v2.13.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/tauri-apps/tauri
+- tauri-runtime-wry v2.14.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/tauri-apps/tauri
+- tauri-utils v2.11.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/tauri-apps/tauri
+- tauri-winres v0.3.7
+  License: MIT
+  Repository: https://github.com/tauri-apps/winres
+- tendril v0.5.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/servo/html5ever
+- thiserror v1.0.69
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/thiserror
+- thiserror v2.0.28
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/thiserror
+- thiserror-impl v1.0.69
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/thiserror
+- thiserror-impl v2.0.28
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/thiserror
+- thread_local v1.1.10
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/Amanieu/thread_local-rs
+- time v0.3.55
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/time-rs/time
+- time-core v0.1.9
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/time-rs/time
+- time-macros v0.2.32
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/time-rs/time
+- tinystr v0.8.5
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- tinyvec v1.13.3
+  License: Zlib OR Apache-2.0 OR MIT
+  Repository: https://github.com/Lokathor/tinyvec
+- tokio v1.55.1
+  License: MIT
+  Repository: https://github.com/tokio-rs/tokio
+- tokio-macros v2.7.2
+  License: MIT
+  Repository: https://github.com/tokio-rs/tokio
+- tokio-rustls v0.26.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rustls/tokio-rustls
+- tokio-util v0.7.20
+  License: MIT
+  Repository: https://github.com/tokio-rs/tokio
+- toml v0.8.23
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/toml-rs/toml
+- toml v1.2.3+spec-1.1.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/toml-rs/toml
+- toml_datetime v0.6.11
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/toml-rs/toml
+- toml_datetime v1.1.3+spec-1.1.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/toml-rs/toml
+- toml_edit v0.22.27
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/toml-rs/toml
+- toml_edit v0.25.22+spec-1.1.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/toml-rs/toml
+- toml_parser v1.1.7+spec-1.1.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/toml-rs/toml
+- toml_write v0.1.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/toml-rs/toml
+- toml_writer v1.2.0+spec-1.1.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/toml-rs/toml
+- tower v0.5.3
+  License: MIT
+  Repository: https://github.com/tower-rs/tower
+- tower-http v0.6.11
+  License: MIT
+  Repository: https://github.com/tower-rs/tower-http
+- tower-http v0.7.1
+  License: MIT
+  Repository: https://github.com/tower-rs/tower-http
+- tower-layer v0.3.3
+  License: MIT
+  Repository: https://github.com/tower-rs/tower
+- tower-service v0.3.3
+  License: MIT
+  Repository: https://github.com/tower-rs/tower
+- tracing v0.1.45
+  License: MIT
+  Repository: https://github.com/tokio-rs/tracing
+- tracing-attributes v0.1.32
+  License: MIT
+  Repository: https://github.com/tokio-rs/tracing
+- tracing-core v0.1.37
+  License: MIT
+  Repository: https://github.com/tokio-rs/tracing
+- tracing-log v0.2.0
+  License: MIT
+  Repository: https://github.com/tokio-rs/tracing
+- tracing-subscriber v0.3.24
+  License: MIT
+  Repository: https://github.com/tokio-rs/tracing
+- tray-icon v0.27.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/tauri-apps/tray-icon
+- try-lock v0.2.5
+  License: MIT
+  Repository: https://github.com/seanmonstar/try-lock
+- typeid v1.0.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/dtolnay/typeid
+- typenum v1.20.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/paholg/typenum
+- unescaper v0.1.10
+  License: MIT OR GPL-3.0-only
+  Repository: https://github.com/hack-ink/unescaper
+- unicase v2.10.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/seanmonstar/unicase
+- unicode-ident v1.0.27
+  License: (MIT OR Apache-2.0) AND Unicode-3.0
+  Repository: https://github.com/dtolnay/unicode-ident
+- unicode-segmentation v1.14.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/unicode-rs/unicode-segmentation
+- universal-hash v0.6.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/RustCrypto/traits
+- untrusted v0.9.0
+  License: ISC
+  Repository: https://github.com/briansmith/untrusted
+- url v2.5.9
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/servo/rust-url
+- urlpattern v0.6.0
+  License: MIT
+  Repository: https://github.com/denoland/rust-urlpattern
+- utf8_iter v1.1.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/hsivonen/utf8_iter
+- utf_types v1.0.0
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/hsivonen/utf_types
+- uuid v1.30.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/uuid-rs/uuid
+- valuable v0.1.1
+  License: MIT
+  Repository: https://github.com/tokio-rs/valuable
+- version-compare v0.2.2
+  License: MIT
+  Repository: https://gitlab.com/timvisee/version-compare
+- version_check v0.9.5
+  License: MIT/Apache-2.0
+  Repository: https://github.com/SergioBenitez/version_check
+- vswhom v0.1.0
+  License: MIT
+  Repository: https://github.com/nabijaczleweli/vswhom.rs
+- vswhom-sys v0.1.3
+  License: MIT
+  Repository: https://github.com/nabijaczleweli/vswhom-sys.rs
+- walkdir v2.5.1
+  License: Unlicense/MIT
+  Repository: https://github.com/BurntSushi/walkdir
+- want v0.3.2
+  License: MIT
+  Repository: https://github.com/seanmonstar/want
+- wasi v0.11.1+wasi-snapshot-preview1
+  License: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+  Repository: https://github.com/bytecodealliance/wasi
+- wasip2 v1.0.4+wasi-0.2.12
+  License: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+  Repository: https://github.com/bytecodealliance/wasi-rs
+- wasm-bindgen v0.2.132
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/wasm-bindgen/wasm-bindgen
+- wasm-bindgen-futures v0.4.82
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/futures
+- wasm-bindgen-macro v0.2.132
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro
+- wasm-bindgen-macro-support v0.2.132
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/wasm-bindgen/wasm-bindgen/tree/main/crates/macro-support
+- wasm-bindgen-shared v0.2.132
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared
+- wasm-streams v0.5.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/MattiasBuelens/wasm-streams/
+- web-sys v0.3.109
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/web-sys
+- web-time v1.1.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/daxpedda/web-time
+- web_atoms v0.3.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/servo/html5ever
+- webkit2gtk v3.1.0
+  License: MIT
+  Repository: https://github.com/tauri-apps/webkit2gtk-rs
+- webkit2gtk-sys v3.1.0
+  License: MIT
+  Repository: https://github.com/tauri-apps/webkit2gtk-rs
+- webpki-roots v1.0.12
+  License: CDLA-Permissive-2.0
+  Repository: https://github.com/rustls/webpki-roots
+- webview2-com v0.39.1
+  License: MIT
+  Repository: https://github.com/wravery/webview2-rs
+- webview2-com-macros v0.8.1
+  License: MIT
+  Repository: https://github.com/wravery/webview2-rs
+- webview2-com-sys v0.39.1
+  License: MIT
+  Repository: https://github.com/wravery/webview2-rs
+- winapi v0.3.9
+  License: MIT/Apache-2.0
+  Repository: https://github.com/retep998/winapi-rs
+- winapi-i686-pc-windows-gnu v0.4.0
+  License: MIT/Apache-2.0
+  Repository: https://github.com/retep998/winapi-rs
+- winapi-util v0.1.11
+  License: Unlicense OR MIT
+  Repository: https://github.com/BurntSushi/winapi-util
+- winapi-x86_64-pc-windows-gnu v0.4.0
+  License: MIT/Apache-2.0
+  Repository: https://github.com/retep998/winapi-rs
+- window-vibrancy v0.8.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/tauri-apps/tauri-plugin-vibrancy
+- windows v0.62.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-collections v0.3.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-core v0.62.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-future v0.3.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-implement v0.60.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-interface v0.59.3
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-link v0.101.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-link v0.2.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-numerics v0.3.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-result v0.4.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-strings v0.5.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-sys v0.101.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-sys v0.45.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-sys v0.52.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-sys v0.59.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-sys v0.61.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-targets v0.42.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-targets v0.52.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-threading v0.2.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows-version v0.1.7
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_aarch64_gnullvm v0.42.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_aarch64_gnullvm v0.52.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_aarch64_msvc v0.42.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_aarch64_msvc v0.52.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_i686_gnu v0.42.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_i686_gnu v0.52.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_i686_gnullvm v0.52.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_i686_msvc v0.42.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_i686_msvc v0.52.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_x86_64_gnu v0.42.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_x86_64_gnu v0.52.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_x86_64_gnullvm v0.42.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_x86_64_gnullvm v0.52.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_x86_64_msvc v0.42.2
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- windows_x86_64_msvc v0.52.6
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/microsoft/windows-rs
+- winnow v0.7.15
+  License: MIT
+  Repository: https://github.com/winnow-rs/winnow
+- winnow v1.0.5
+  License: MIT
+  Repository: https://github.com/winnow-rs/winnow
+- winreg v0.55.0
+  License: MIT
+  Repository: https://github.com/gentoo90/winreg-rs
+- winreg v0.56.0
+  License: MIT
+  Repository: https://github.com/gentoo90/winreg-rs
+- wit-bindgen v0.57.1
+  License: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+  Repository: https://github.com/bytecodealliance/wit-bindgen
+- wnaf v0.14.1
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/elliptic-curves
+- writeable v0.6.4
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- wry v0.58.3
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/tauri-apps/wry
+- x11 v2.21.0
+  License: MIT
+  Repository: https://github.com/AltF02/x11-rs.git
+- x11-dl v2.21.0
+  License: MIT
+  Repository: https://github.com/AltF02/x11-rs.git
+- yoke v0.8.4
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- yoke-derive v0.8.4
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- zerofrom v0.1.8
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- zerofrom-derive v0.1.8
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- zeroize v1.9.2
+  License: Apache-2.0 OR MIT
+  Repository: https://github.com/RustCrypto/utils
+- zerotrie v0.2.5
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- zerovec v0.11.9
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- zerovec-derive v0.11.7
+  License: Unicode-3.0
+  Repository: https://github.com/unicode-org/icu4x
+- zip v2.6.1
+  License: MIT
+  Repository: https://github.com/zip-rs/zip2.git
+- zlib-rs v0.6.10
+  License: Zlib
+  Repository: https://github.com/trifectatechfoundation/zlib-rs
+- zmij v1.0.23
+  License: MIT
+  Repository: https://github.com/dtolnay/zmij
+- zopfli v0.8.4
+  License: Apache-2.0
+  Repository: https://github.com/zopfli-rs/zopfli
