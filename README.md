@@ -181,3 +181,4 @@ cargo build --release
 ## 社区与鸣谢
 
 - 感谢 [LINUX DO](https://linux.do/) 社区的技术交流与开源氛围支持，欢迎在社区与 GitHub Issues 中反馈使用体验与冷门交换机适配线索。
+- 感谢以下核心开源项目为 SwitchKit 提供底层支持：[Tauri](https://tauri.app/)（轻量桌面容器）、[Axum](https://github.com/tokio-rs/axum) 与 [Tokio](https://tokio.rs/)（本地 Web 服务与异步运行时）、[russh](https://github.com/Eugeny/russh)（纯 Rust SSH 协议栈）、[serialport](https://github.com/serialport/serialport-rs)（串口通信）、[similar](https://github.com/mitsuhiko/similar)（行级 Diff 算法）以及 [rust-embed](https://github.com/pyrossh/rust-embed)（单文件前端资源内嵌）。完整第三方依赖清单详见 [THIRD_PARTY_LICENSES.txt](./THIRD_PARTY_LICENSES.txt)。

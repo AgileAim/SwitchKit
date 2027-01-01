@@ -1,6 +1,6 @@
 [package]
 name = "switchkit"
-version = "2.0.0"
+version = "2.2.0"
 description = "SwitchKit — Portable multi-vendor switch debugging workbench (Desktop + Web dual mode)"
 authors = ["AgileAim"]
 license = "MIT"

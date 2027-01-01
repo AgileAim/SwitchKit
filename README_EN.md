@@ -182,3 +182,4 @@ cargo build --release
 ## Community & Acknowledgments
 
 - Thanks to the [LINUX DO](https://linux.do/) community for open-source discussion and feedback. Issues, PRs, and less-common switch dialect clues are always welcome.
+- Built on the shoulders of great open-source projects: [Tauri](https://tauri.app/) (lightweight desktop shell), [Axum](https://github.com/tokio-rs/axum) & [Tokio](https://tokio.rs/) (local web server and async runtime), [russh](https://github.com/Eugeny/russh) (pure-Rust SSH client), [serialport](https://github.com/serialport/serialport-rs) (serial communication), [similar](https://github.com/mitsuhiko/similar) (line-level diff), and [rust-embed](https://github.com/pyrossh/rust-embed) (single-binary frontend asset embedding). See [THIRD_PARTY_LICENSES.txt](./THIRD_PARTY_LICENSES.txt) for the full dependency license manifest.
