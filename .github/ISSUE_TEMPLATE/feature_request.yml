@@ -1,0 +1,68 @@
+name: Feature request
+description: Suggest a new feature, vendor dialect, or workflow improvement for SwitchKit
+title: "[Feature] "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve SwitchKit! For a new or niche switch vendor, the "Niche switch adaptation" issue form is usually a better fit — use this form for general features and workflow ideas.
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Feature category
+      options:
+        - New vendor or model dialect
+        - Read-only health check or diagnostics
+        - Safe apply, preflight, or activation verification
+        - Handover report or export format
+        - AI Copilot or BYOK settings
+        - UI, theme, accessibility, or Ctrl+K palette
+        - Packaging, update, or distribution
+        - Documentation or examples
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do, and what gets in the way today?
+      placeholder: "As a field engineer, when I ..., I need ... because ..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior you would like to see. Mockups or example command output are welcome.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any workarounds or other tools you have tried.
+
+  - type: dropdown
+    id: offline
+    attributes:
+      label: Must this work fully offline?
+      options:
+        - Yes, core workflow must work offline
+        - Nice to have but not required
+        - Online-only is acceptable
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I am willing to help test this feature.
+        - label: I am willing to submit a Pull Request (a vendor JSON or documentation PR is welcome).

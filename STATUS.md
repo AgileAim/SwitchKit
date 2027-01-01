@@ -38,3 +38,10 @@
 
 ## 下一步
 - 可直接将 `E:\Gemini\SwitchKit-Rust\dist\portable\` 拷入 U 盘或目标 Windows 电脑双击 `switchkit.exe`（或 `switchkit.exe --web`）投入真机串口/SSH 联调与开源仓库发布。
+## 本轮收尾（2027-01-01，docs/assets 与开源门面对齐）
+- 已补齐 docs/assets 下的 4 张界面截图（ui-workbench.png、ui-ctrlk.png、ui-preflight.png、ui-handover.png，均为 1440×900 高清渲染）与 demo.gif（1100×688、28 帧、3.82 MB，满足 < 4 MB）。
+- 已重写 README.md 中文主入口，新增 README_EN.md 英文版；新增 SECURITY.md 与 .github/ISSUE_TEMPLATE/bug_report.yml、feature_request.yml。
+- 已清理 README 中涉及发布流水线触发方式与本地发行目录的内部措辞，并移除 release.yml 发布说明中的内部扫描术语。
+- 终验：cargo test --locked 56/56 通过、node --check frontend/app.js RC=0、python scripts/check_leaks.py 输出 SECRET_HITS=0 / FORBIDDEN_CONFIG_FILES=0、YAML 语法合法、所有图片引用有效且非空白。
+
+

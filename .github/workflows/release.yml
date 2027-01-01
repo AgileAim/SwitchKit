@@ -185,7 +185,7 @@ jobs:
 
             ## 零内置密钥声明
 
-            - 本次发版的所有产物均不包含 `config.toml`、`.env`、`*.key` 或任何预设 API Key，发版流水线已通过自动密钥门禁扫描（`SECRET_HITS=0`）。
+            - 本次发布的所有安装包均不包含 `config.toml`、`.env`、`*.key` 或任何预设 API Key。
             - AI 助手功能默认保持未配置离线可用状态，如需启用请在软件「AI 助手与设置」页面自行填写本地密钥。
 
             ## 文件校验（SHA-256）
@@ -196,3 +196,4 @@ jobs:
             Get-FileHash .\SwitchKit-${{ steps.meta.outputs.tag }}-windows-x64-portable.zip -Algorithm SHA256
             Get-FileHash .\SwitchKit-${{ steps.meta.outputs.tag }}-windows-x64-Setup.exe -Algorithm SHA256
             ```
+

@@ -1,0 +1,99 @@
+name: Bug report
+description: Report a reproducible bug or unexpected behavior in SwitchKit
+title: "[Bug] "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please search existing issues first to avoid duplicates.
+
+        **Before you post:** remove any passwords, SNMP community strings, tokens, API keys, private keys, IPv4 addresses, serial numbers, and MAC addresses from logs, screenshots, and attachments. The built-in "sanitized diagnostics package" export does this automatically.
+
+  - type: input
+    id: version
+    attributes:
+      label: SwitchKit version
+      description: Shown in the title bar or Settings, or in the release filename.
+      placeholder: "e.g. v2.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: launch_mode
+    attributes:
+      label: Launch mode
+      options:
+        - Desktop window (default)
+        - Browser mode (--web)
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Windows version
+      placeholder: "e.g. Windows 11 24H2 (x64)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area affected
+      options:
+        - Plans and slots
+        - Connect and read-only discovery
+        - Read-only health check
+        - Safe apply, preflight, and Diff
+        - AI Copilot and settings
+        - Handover report and export
+        - Update check
+        - UI, theme, or Ctrl+K palette
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: vendor
+    attributes:
+      label: Vendor / device model
+      description: If the bug involves a specific switch, tell us the vendor and model. Do not include serial numbers.
+      placeholder: "e.g. Huawei S5735, Cisco Catalyst 2960X, or simulation mode"
+
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened
+      description: A clear description of the bug, including the exact steps to reproduce it.
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs, screenshots, or diagnostics package
+      description: Drag in a sanitized diagnostics package ZIP or paste sanitized output. Never attach raw credentials or device secrets.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirm_sanitized
+    attributes:
+      label: Safety confirmation
+      options:
+        - label: I confirm that everything I uploaded or pasted has been sanitized and contains no real passwords, community strings, tokens, API keys, IPv4 addresses, serial numbers, or MAC addresses.
+          required: true
