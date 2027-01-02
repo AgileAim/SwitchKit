@@ -120,7 +120,6 @@
               <path d="M16.5 16.5L21 21" stroke-linecap="round"></path>
             </svg>
           </button>
-          <button class="btn btn-accent-outline" id="quickHandoverBtn" title="一键打开甲方交付报告预览与导出中心 (Alt+6)">一键交付报告</button>
           <button class="btn btn-subtle" id="globalRefreshBtn" title="刷新本地状态与方案数据">刷新</button>
           <button class="btn btn-primary" id="openBrowserBtn" title="在系统默认浏览器中打开当前页面">在浏览器打开</button>
         </div>
@@ -140,7 +139,7 @@
 
         <!-- 视图 1：方案与槽位 -->
         <section class="view-pane active" id="view-plans">
-          <div class="view-header">
+          <div class="view-header view-header-stacked">
             <div>
               <h2>项目规划与多槽位管理</h2>
               <p class="sub">项目方案保存在本地 <code>plans</code> 目录，支持拖放导入与导出 JSON。</p>
@@ -311,7 +310,6 @@
               <p class="sub">支持串口 Console、SSH 与离线演示模式；设备摸底仅执行只读查询并自动隐藏敏感信息。</p>
             </div>
             <div class="toolbar-row">
-              <button class="btn" id="quickMockToggleBtn">切换至离线演示</button>
               <button class="btn btn-primary" id="runProbeBtn">探测连接与提示符</button>
             </div>
           </div>
@@ -319,10 +317,13 @@
           <div class="card">
             <div class="card-head">
               <strong>设备连接方式（同时用于体检与安全下发）</strong>
-              <div class="sub-tabs" id="transportKindTabs">
-                <button class="sub-tab active" data-transport="mock">离线演示模式</button>
-                <button class="sub-tab" data-transport="serial">串口 Console (COM)</button>
-                <button class="sub-tab" data-transport="ssh">SSH 远程连接</button>
+              <div class="transport-tabs-wrap" id="transportKindTabs">
+                <div class="sub-tabs">
+                  <button class="sub-tab" data-transport="serial">串口 Console (COM)</button>
+                  <button class="sub-tab" data-transport="ssh">SSH 远程连接</button>
+                </div>
+                <span class="sub-tabs-divider" aria-hidden="true"></span>
+                <button class="sub-tab sub-tab-demo active" data-transport="mock">离线演示</button>
               </div>
             </div>
 
@@ -668,10 +669,6 @@
             <div>
               <h2>AI 助手与设置</h2>
               <p class="sub">接口配置仅保存在本机，不会上传；未配置 AI 时，串口调试、体检与导出等本地功能均可正常使用。</p>
-            </div>
-            <div class="toolbar-row">
-              <button class="btn" id="checkUpdateBtn">检查更新</button>
-              <button class="btn" id="exportFeedbackModalBtn">导出脱敏反馈包 (ZIP)</button>
             </div>
           </div>
 

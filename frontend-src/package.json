@@ -1,0 +1,17 @@
+{
+  "name": "switchkit-frontend",
+  "version": "2.3.0",
+  "private": true,
+  "description": "TypeScript frontend source for SwitchKit (bundles to ../frontend/app.js for rust-embed)",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild main.ts --bundle --format=iife --target=es2022 --outfile=../frontend/app.js --banner:js=\"/* SwitchKit — built from frontend-src/main.ts */\"",
+    "build:min": "esbuild main.ts --bundle --format=iife --target=es2022 --minify --outfile=../frontend/app.js",
+    "watch": "esbuild main.ts --bundle --format=iife --target=es2022 --outfile=../frontend/app.js --watch",
+    "verify": "npm run typecheck && npm run build && node --check ../frontend/app.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}
