@@ -28,6 +28,8 @@ TEXT_EXTS = {
     ".js",
     ".mjs",
     ".cjs",
+    ".ts",
+    ".tsx",
     ".py",
     ".ps1",
     ".cmd",
